@@ -1,0 +1,2677 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nv_City 3.0 — 3D RP</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0b1220; font-family: 'Segoe UI', system-ui, sans-serif; color: #f8fafc; }
+    #game-canvas { display: block; width: 100%; height: 100%; }
+
+    /* Стартовый экран */
+    #start-screen {
+      position: fixed; inset: 0; z-index: 50;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 35%, rgba(30, 58, 138, 0.88), rgba(9, 13, 24, 0.96));
+      text-align: center; padding: 24px;
+    }
+    #start-screen h1 {
+      font-size: 3.4rem; letter-spacing: 2px; color: #facc15;
+      text-shadow: 0 4px 28px rgba(250, 204, 21, 0.55); margin-bottom: 12px;
+    }
+    #start-screen p { max-width: 720px; color: #cbd5e1; line-height: 1.5; margin-bottom: 24px; font-size: 1rem; }
+    .btn-primary {
+      padding: 14px 38px; border: none; border-radius: 14px; cursor: pointer;
+      background: linear-gradient(135deg, #facc15, #f59e0b); color: #0f172a;
+      font-size: 1.15rem; font-weight: 800; box-shadow: 0 8px 28px rgba(245, 158, 11, 0.45);
+      transition: transform 0.12s, box-shadow 0.12s;
+    }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 12px 32px rgba(245, 158, 11, 0.6); }
+
+    /* HUD */
+    #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; display: none; }
+    .hud-card {
+      background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(8px);
+      border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 12px;
+      padding: 10px 14px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    }
+    #hud-top-left { position: fixed; top: 14px; left: 14px; display: flex; flex-direction: column; gap: 4px; min-width: 270px; }
+    #hud-location { font-weight: 700; color: #facc15; font-size: 0.95rem; }
+    #hud-money { font-size: 1.25rem; font-weight: 800; color: #34d399; }
+    #hud-income { font-size: 0.8rem; color: #fbbf24; font-weight: 700; }
+    #hud-hands { font-size: 0.78rem; color: #bae6fd; }
+    #hud-owned { font-size: 0.78rem; color: #cbd5e1; }
+    #hud-sapsan { font-size: 0.8rem; color: #f43f5e; font-weight: 700; }
+    .bar-wrap { width: 100%; height: 9px; background: rgba(255,255,255,0.12); border-radius: 999px; overflow: hidden; margin-top: 2px; }
+    #hp-bar { height: 100%; width: 100%; background: linear-gradient(90deg, #ef4444, #22c55e); transition: width 0.15s; }
+    #hud-swim { display: none; color: #38bdf8; font-weight: 700; font-size: 0.8rem; }
+    #hud-job { display: none; color: #fbbf24; font-weight: 600; font-size: 0.82rem; }
+    #hud-job-arrow { display: none; color: #fb923c; font-weight: 700; font-size: 0.82rem; }
+
+    #hud-top-right { position: fixed; top: 14px; right: 14px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+    .top-btns { display: flex; gap: 8px; pointer-events: auto; }
+    .btn-hud {
+      background: rgba(15, 23, 42, 0.88); color: #f8fafc; border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 10px; padding: 7px 12px; font-size: 0.82rem; font-weight: 700; cursor: pointer;
+    }
+    .btn-hud:hover { background: rgba(30, 41, 59, 0.96); }
+    #minimap-wrap { border-radius: 12px; overflow: hidden; border: 2px solid rgba(148, 163, 184, 0.45); background: #0f172a; }
+    #minimap { display: block; width: 190px; height: 158px; }
+    #hud-time { font-size: 0.84rem; color: #e2e8f0; }
+
+    #hud-bottom-right { position: fixed; bottom: 14px; right: 14px; display: none; min-width: 190px; text-align: right; }
+    #speed-val { font-size: 2rem; font-weight: 900; color: #f8fafc; line-height: 1; }
+    #car-hp-val { font-size: 0.82rem; color: #cbd5e1; margin-top: 4px; }
+
+    #prompt {
+      position: fixed; bottom: 78px; left: 50%; transform: translateX(-50%);
+      display: none; white-space: pre-line; text-align: center;
+      font-weight: 700; font-size: 0.92rem; color: #facc15;
+      padding: 10px 18px; border-radius: 12px;
+      background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(250, 204, 21, 0.45);
+    }
+    #toast {
+      position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+      display: none; z-index: 40; padding: 10px 18px; border-radius: 12px;
+      background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(56, 189, 248, 0.55);
+      color: #f8fafc; font-weight: 600; font-size: 0.9rem; max-width: 90vw; text-align: center;
+    }
+    #hud-help {
+      position: fixed; bottom: 14px; left: 14px; font-size: 0.76rem; color: #cbd5e1; line-height: 1.45;
+    }
+
+    /* Модальные окна */
+    .modal-overlay {
+      position: fixed; inset: 0; z-index: 30; display: none;
+      align-items: center; justify-content: center;
+      background: rgba(2, 6, 23, 0.78); backdrop-filter: blur(6px); padding: 16px;
+    }
+    .modal-box {
+      background: #0f172a; border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 16px; padding: 20px; max-width: 720px; width: 100%;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); pointer-events: auto;
+    }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .modal-header h2 { font-size: 1.3rem; color: #facc15; }
+    .btn-close {
+      background: #334155; color: #f8fafc; border: none; border-radius: 8px;
+      padding: 6px 12px; cursor: pointer; font-weight: 700;
+    }
+    .shop-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      padding: 12px; border-radius: 12px; background: rgba(30, 41, 59, 0.85);
+      margin-bottom: 10px; border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .btn-buy {
+      background: #10b981; color: #052e16; border: none; border-radius: 8px;
+      padding: 8px 14px; font-weight: 800; cursor: pointer; white-space: nowrap;
+    }
+    #fullmap { display: block; width: 100%; max-width: 640px; height: auto; aspect-ratio: 1240/1040; margin: 0 auto 12px; border-radius: 12px; border: 1px solid #334155; background: #0b1220; }
+    .map-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.78rem; color: #cbd5e1; justify-content: center; }
+    .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+    .mp-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .mp-input { flex: 1; min-width: 180px; background: #020617; color: #f8fafc; border: 1px solid #475569; border-radius: 10px; padding: 9px 12px; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Стартовый экран -->
+  <div id="start-screen">
+    <h1>Nv_City 3.0</h1>
+    <p>Обновлённая 3D RP-песочница без полиции! Дома с <b>реально светящимися окнами ночью</b>, детализированные <b>автобусы</b> и <b>метро с 3D-тоннелем</b>, персонаж с <b>руками, ногами и анимацией ходьбы</b>, деревья и уличные фонари, <b>контактная сеть</b> над рельсами. Поезд из локомотива и <b>6 вагонов с текстурами</b>, <b>Сапсан</b> каждые 3 минуты (345 км/ч), зацеп без F (<b>ЛКМ/ПКМ</b>), подъём на крышу (<b>G</b>), переход по взгляду (<b>P</b>), <b>пантографы с искрами</b>, руфинг (<b>roofH</b>), бизнесы, автосалон и 9 квартир.</p>
+    <button class="btn-primary" id="btn-start" type="button">Начать игру</button>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="hud-top-left" class="hud-card">
+      <div id="hud-location">Кременчуг — Новый город (конечная ЖД)</div>
+      <div id="hud-money">1000 НВ</div>
+      <div id="hud-income">💼 Доход бизнесов: +0 НВ / мин</div>
+      <div id="hud-hands">✋ ЛКМ: свободно • 🤚 ПКМ: свободно</div>
+      <div id="hud-owned">🏠 Квартиры: 0/9 • 🚗 Авто: 0/0</div>
+      <div id="hud-sapsan">🚄 Сапсан через: 03:00</div>
+      <div style="font-size:0.78rem; color:#e2e8f0; margin-top:2px;">HP: <span id="hp-val">100</span>% • 🥟 Пирожки: <span id="pie-count">1</span></div>
+      <div class="bar-wrap"><div id="hp-bar"></div></div>
+      <div id="hud-swim">🏊 Вы купаетесь в реке Нова</div>
+      <div id="hud-job"></div>
+      <div id="hud-job-arrow"></div>
+    </div>
+
+    <div id="hud-top-right">
+      <div class="top-btns">
+        <button class="btn-hud" id="btn-open-mp" type="button">🌐 Мультиплеер</button>
+        <button class="btn-hud" id="btn-open-map" type="button">🗺 Карта [M]</button>
+      </div>
+      <div id="minimap-wrap"><canvas id="minimap" width="190" height="158"></canvas></div>
+      <div id="hud-time" class="hud-card">☀️ День • 12:00</div>
+    </div>
+
+    <div id="hud-bottom-right" class="hud-card">
+      <div id="speed-val">0 <span style="font-size:0.9rem;font-weight:600;color:#94a3b8">км/ч</span></div>
+      <div id="car-hp-val">Прочность: 100%</div>
+    </div>
+
+    <div id="prompt"></div>
+    <div id="hud-help" class="hud-card">
+      WASD — движение • Мышь (зажать) — камера • V — 1-е/3-е лицо • M — карта • Esc — пауза<br>
+      ЛКМ/ПКМ — руфинг / зацеп (без F) • G — крыша • P — соседний вагон • R — пантограф<br>
+      F — спрыгнуть (с уроном / перекат) • C — аккуратно слезть (без урона) • E — действие / билет • H — пирожок (+40 HP)
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <!-- Меню паузы -->
+  <div id="pause-modal" class="modal-overlay">
+    <div class="modal-box" style="max-width:380px; text-align:center;">
+      <div class="modal-header" style="justify-content:center;">
+        <h2>Пауза — Nv_City 3.0</h2>
+      </div>
+      <p style="font-size:0.88rem;color:#cbd5e1;margin-bottom:16px;">Игра на паузе. Нажмите Esc или кнопку ниже, чтобы продолжить.</p>
+      <button class="btn-primary" id="btn-resume" type="button" style="width:100%;">Продолжить игру</button>
+    </div>
+  </div>
+
+  <!-- Полная карта -->
+  <div id="fullmap-modal" class="modal-overlay">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2>Карта области Nv_City 3.0</h2>
+        <button class="btn-close" id="btn-close-map" type="button">Закрыть [M / Esc]</button>
+      </div>
+      <canvas id="fullmap" width="640" height="536"></canvas>
+      <div class="map-legend">
+        <span><span class="legend-dot" style="background:#38bdf8"></span>Река Нова</span>
+        <span><span class="legend-dot" style="background:#94a3b8"></span>Дорога</span>
+        <span><span class="legend-dot" style="background:#f59e0b"></span>ЖД / Поезд</span>
+        <span><span class="legend-dot" style="background:#f43f5e"></span>Сапсан</span>
+        <span><span class="legend-dot" style="background:#f97316"></span>Бизнес</span>
+        <span><span class="legend-dot" style="background:#ef4444"></span>Автобус 1 / Авто</span>
+        <span><span class="legend-dot" style="background:#3b82f6"></span>Автобус 2 / Автосалон</span>
+        <span><span class="legend-dot" style="background:#22c55e"></span>Автобус 3</span>
+        <span><span class="legend-dot" style="background:#34d399"></span>Магазин</span>
+        <span><span class="legend-dot" style="background:#fbbf24"></span>Работа / Банк</span>
+        <span><span class="legend-dot" style="background:#a855f7"></span>Квартира</span>
+        <span><span class="legend-dot" style="background:#06b6d4"></span>Автосервис</span>
+        <span><span class="legend-dot" style="background:#6366f1"></span>Университет</span>
+        <span><span class="legend-dot" style="background:#e11d48"></span>Метро</span>
+        <span><span class="legend-dot" style="background:#ffffff"></span>Вы</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Мультиплеер (PeerJS) -->
+  <div id="mp-modal" class="modal-overlay">
+    <div class="modal-box" style="max-width:480px">
+      <div class="modal-header">
+        <h2>Мультиплеер (PeerJS)</h2>
+        <button class="btn-close" type="button" onclick="closeModals()">Закрыть</button>
+      </div>
+      <div style="font-size:0.9rem;color:#cbd5e1;">Ваш ID: <b id="mp-my-id" style="color:#34d399;">не создан</b>
+        <button class="btn-close" id="btn-copy-id" type="button" style="margin-left:8px;padding:3px 8px;font-size:0.75rem;">Копировать</button>
+      </div>
+      <div style="font-size:0.85rem;color:#94a3b8;margin-top:4px;">Статус: <span id="mp-status">оффлайн</span></div>
+      <div style="font-size:0.78rem;color:#64748b;margin-top:6px;">Работает на GitHub Pages (HTTPS) через STUN-серверы Google.</div>
+      <div class="mp-row">
+        <button class="btn-buy" id="btn-create-room" type="button">Создать комнату</button>
+        <input class="mp-input" id="mp-join-id" placeholder="Введите ID друга..." />
+        <button class="btn-buy" id="btn-join-room" type="button">Войти</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Недвижимость, бизнесы и работы -->
+  <!-- Удалено по запросу: игроки ищут все точки сами -->
+
+  <!-- Магазин -->
+  <div id="shop-modal" class="modal-overlay">
+    <div class="modal-box" style="max-width:460px">
+      <div class="modal-header">
+        <h2 id="shop-title">Магазин</h2>
+        <button class="btn-close" type="button" onclick="closeModals()">Закрыть</button>
+      </div>
+      <div class="shop-item">
+        <div>
+          <div style="font-weight:700">🥟 Вокзальный пирожок</div>
+          <div style="font-size:0.82rem;color:#94a3b8">Восстанавливает HP (+40% по клавише H)</div>
+        </div>
+        <button class="btn-buy" id="btn-buy-pie" type="button">50 НВ</button>
+      </div>
+      <div class="shop-item">
+        <div>
+          <div style="font-weight:700">☕ Кофе с собой</div>
+          <div style="font-size:0.82rem;color:#94a3b8">+25% HP сразу при покупке</div>
+        </div>
+        <button class="btn-buy" id="btn-buy-coffee" type="button">35 НВ</button>
+      </div>
+      <div class="shop-item">
+        <div>
+          <div style="font-weight:700">🚑 Аптечка первой помощи</div>
+          <div style="font-size:0.82rem;color:#94a3b8">Полностью восстанавливает HP до 100%</div>
+        </div>
+        <button class="btn-buy" id="btn-buy-medkit" type="button">150 НВ</button>
+      </div>
+      <div class="shop-item">
+        <div>
+          <div style="font-weight:700">⚡ Энергетик «Нова»</div>
+          <div style="font-size:0.82rem;color:#94a3b8">+1 пирожок в запас и +15% HP</div>
+        </div>
+        <button class="btn-buy" id="btn-buy-energy" type="button">90 НВ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Магазин -->
+  <div id="shop-modal" class="modal-overlay">
+    <div class="modal-box" style="max-width:440px">
+      <div class="modal-header">
+        <h2 id="shop-title">Магазин</h2>
+        <button class="btn-close" type="button" onclick="closeModals()">Закрыть</button>
+      </div>
+      <div class="shop-item">
+        <div>
+          <div style="font-weight:700">🥟 Вокзальный пирожок</div>
+          <div style="font-size:0.82rem;color:#94a3b8">Восстанавливает HP (+40% по клавише H)</div>
+        </div>
+        <button class="btn-buy" id="btn-buy-pie" type="button">50 НВ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Автосалон -->
+  <div id="dealer-modal" class="modal-overlay">
+    <div class="modal-box" style="max-width:520px">
+      <div class="modal-header">
+        <h2>Автосалон (возле моста)</h2>
+        <button class="btn-close" type="button" onclick="closeModals()">Закрыть</button>
+      </div>
+      <div id="dealer-info" style="font-size:0.85rem;color:#cbd5e1;margin-bottom:12px;"></div>
+      <div id="dealer-list"></div>
+    </div>
+  </div>
+
+  <!-- Выбор маршрута автобуса / метро -->
+  <div id="route-modal" class="modal-overlay">
+    <div class="modal-box" style="max-width:520px">
+      <div class="modal-header">
+        <h2 id="route-modal-title">Выбор маршрута</h2>
+        <button class="btn-close" type="button" onclick="closeModals()">Закрыть</button>
+      </div>
+      <div id="route-modal-info" style="font-size:0.85rem;color:#cbd5e1;margin-bottom:12px;"></div>
+      <div id="route-modal-list"></div>
+    </div>
+  </div>
+
+  <!-- Ремонт в автосервисе -->
+  <div id="repair-modal" class="modal-overlay">
+    <div class="modal-box" style="max-width:520px">
+      <div class="modal-header">
+        <h2 id="repair-title">Автосервис</h2>
+        <button class="btn-close" type="button" onclick="closeModals()">Закрыть</button>
+      </div>
+      <div id="repair-info" style="font-size:0.85rem;color:#cbd5e1;margin-bottom:12px;"></div>
+      <div id="repair-list"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. Конфигурация мира Nv_City 3.0 (БЕЗ ПОЛИЦИИ)
+      // =========================================================================
+      const WORLD_MIN_X = -520;
+      const WORLD_MAX_X = 720;
+      const WORLD_HALF_Z = 520;
+      const RIVER_WIDTH = 56;
+      const ROAD_BRIDGE_Z = 240;
+      const RAIL_BRIDGE_Z = 185;
+      const RICH_BRIDGE_Z = 375;
+
+      const SETTLEMENTS = [
+        { id: 'kamensk',    name: 'Каменск',      sub: 'Вокзал',                       x: -245, z: -380 },
+        { id: 'kremenchug', name: 'Кременчуг',    sub: 'Новый город (конечная ЖД)',    x: 520,  z: -240 },
+        { id: 'zarechye',   name: 'Заречье',      sub: 'Село',                         x: -225, z: -210 },
+        { id: 'severnoe',   name: 'Северное',     sub: 'Промзона и ферма',             x: -230, z: -25  },
+        { id: 'bn_center',  name: 'Бело-Новарск', sub: 'Центральный (правый берег)',   x: -195, z: 165  },
+        { id: 'bn_east',    name: 'Бело-Новарск', sub: 'Восточный (у моста)',          x: -105, z: 265  },
+        { id: 'bn_rich',    name: 'Бело-Новарск', sub: 'Богатый район (правый берег)', x: -145, z: 390  },
+        { id: 'bn_left',    name: 'Бело-Новарск', sub: 'Левый берег',                  x: 155,  z: 225  },
+        { id: 'yuzhnoe',    name: 'Южное',        sub: 'Село и депо (конечная)',       x: 225,  z: 390  }
+      ];
+
+      const BUSINESSES = [
+        { id: 'biz_kam',      name: 'Бизнес: Каменск',            price: 100000, income: 10000, x: -212, z: -392, owned: false },
+        { id: 'biz_bn_left',  name: 'Бизнес: Левый берег Б.-Н.',  price: 250000, income: 25000, x: 142,  z: 252,  owned: false },
+        { id: 'biz_bn_right', name: 'Бизнес: Правый берег Б.-Н.', price: 500000, income: 50000, x: -168, z: 196,  owned: false }
+      ];
+
+      const SHOPS = [
+        { id: 'shop_kam',   name: 'Магазин у вокзала (Каменск)',         x: -205, z: -355 },
+        { id: 'shop_krem',  name: 'Магазин (Кременчуг)',                 x: 492,  z: -215 },
+        { id: 'shop_bn1',   name: 'Супермаркет (Бело-Новарск Центр)',    x: -155, z: 145  },
+        { id: 'shop_bn2',   name: 'Продукты (Бело-Новарск Левый)',       x: 182,  z: 270  },
+        { id: 'shop_yuz',   name: 'Сельмаг (Южное)',                     x: 192,  z: 372  },
+        { id: 'shop_rich1', name: 'Бутик-маркет (Богатый район 1)',      x: -120, z: 360  },
+        { id: 'shop_rich2', name: 'Премиум Гастроном (Богатый район 2)', x: -185, z: 410  }
+      ];
+
+      const DEALER_SPOT = { name: 'Автосалон (у моста Бело-Новарск)', x: -72, z: 270 };
+      const REPAIR_SPOTS = [
+        { id: 'rep_sev',  name: 'Автосервис (Северное)',       x: -190, z: -20, price: 120 },
+        { id: 'rep_yuz',  name: 'Ремзона (Депо Южное)',        x: 215,  z: 345, price: 120 },
+        { id: 'rep_rich', name: 'Премиум-СТО (Богатый район)', x: -92,  z: 405, price: 150 }
+      ];
+      const BUS_DEPOT_SPOT = { name: 'Автобусное депо (Центр)', x: -215, z: 75 };
+      const METRO_DEPOT_SPOT = { name: 'Депо метро (Центр)', x: -232, z: 88 };
+      const UNIVERSITY_SPOT = { name: 'Университет Бело-Новарска', x: -182, z: 82, tuition: 25000 };
+
+      const METRO_STATIONS = {
+        center: { name: 'Центральный район', x: -215, z: 75 },
+        east:   { name: 'Восточный район',   x: -105, z: 265 },
+        bank:   { name: 'Банк',              x: -150, z: 378 },
+        dealer: { name: 'Автосалон',         x: -72,  z: 270 },
+        left:   { name: 'Левобережный',      x: 155,  z: 225 },
+        south:  { name: 'Южная',             x: 225,  z: 390 }
+      };
+
+      const METRO_LINES = [
+        {
+          id: 'metro_red', name: 'Красная ветка метро (1)', mapColor: '#dc2626', color: 0xdc2626, reward: 10000,
+          stations: ['center', 'east', 'bank', 'south'],
+          pts: [
+            new THREE.Vector3(-232, 0.25, 88),
+            new THREE.Vector3(-215, 0.25, 75),
+            new THREE.Vector3(-195, -2.6, 165),
+            new THREE.Vector3(-105, -2.6, 265),
+            new THREE.Vector3(-150, -2.6, 378),
+            new THREE.Vector3(0,    -2.6, RICH_BRIDGE_Z),
+            new THREE.Vector3(165,  -2.6, 385),
+            new THREE.Vector3(225,  0.25, 390)
+          ]
+        },
+        {
+          id: 'metro_blue', name: 'Синяя ветка метро (2)', mapColor: '#2563eb', color: 0x2563eb, reward: 10000,
+          stations: ['center', 'east', 'dealer', 'left', 'south'],
+          pts: [
+            new THREE.Vector3(-232, 0.25, 88),
+            new THREE.Vector3(-215, 0.25, 75),
+            new THREE.Vector3(-195, -2.6, 165),
+            new THREE.Vector3(-105, -2.6, 265),
+            new THREE.Vector3(-72,  -2.6, 270),
+            new THREE.Vector3(0,    -2.6, ROAD_BRIDGE_Z),
+            new THREE.Vector3(155,  -2.6, 225),
+            new THREE.Vector3(225,  0.25, 390)
+          ]
+        }
+      ];
+
+      const DEALER_CATALOG = [
+        { id: 'zhiguli',     name: 'Жигули',      price: 50000,   maxKmh: 100, color: 0xe11d48, desc: 'Классика, макс. 100 км/ч' },
+        { id: 'lanos',       name: 'Ланос',       price: 100000,  maxKmh: 125, color: 0x3b82f6, desc: 'Надёжный седан, макс. 125 км/ч' },
+        { id: 'octavia',     name: 'Октавия',     price: 250000,  maxKmh: 150, color: 0x10b981, desc: 'Лифтбек, макс. 150 км/ч' },
+        { id: 'lamborghini', name: 'Ламборджини', price: 500000,  maxKmh: 200, color: 0xfacc15, desc: 'Суперкар, макс. 200 км/ч' },
+        { id: 'bugatti',     name: 'Bugatti',     price: 1000000, maxKmh: 400, color: 0x06b6d4, desc: 'Гиперкар, макс. 400 км/ч!' }
+      ];
+
+      const APARTMENTS = [
+        { id: 'apt_kam',       name: 'Квартира (Каменск)',                       price: 100000, x: -188, z: -410, exitX: -188, exitZ: -396, owned: false, luxury: false },
+        { id: 'apt_krem',      name: 'Квартира (Кременчуг)',                     price: 75000,  x: 545,  z: -215, exitX: 545,  exitZ: -200, owned: false, luxury: false },
+        { id: 'apt_bn_center', name: 'Квартира: Бело-Новарск (Центральный)',     price: 250000, x: -162, z: 98,   exitX: -162, exitZ: 112,  owned: false, luxury: false },
+        { id: 'apt_bn_east',   name: 'Квартира: Бело-Новарск (Восточный)',       price: 225000, x: -112, z: 300,  exitX: -112, exitZ: 286,  owned: false, luxury: false },
+        { id: 'apt_bn_left',   name: 'Квартира: Бело-Новарск (Левый берег)',     price: 200000, x: 118,  z: 286,  exitX: 118,  exitZ: 272,  owned: false, luxury: false },
+        { id: 'apt_rich_std',  name: 'Обычная квартира (Богатый район)',         price: 300000, x: -190, z: 356,  exitX: -176, exitZ: 356,  owned: false, luxury: false },
+        { id: 'apt_rich_lux',  name: 'Богатая квартира (Богатый район)',         price: 500000, x: -145, z: 432,  exitX: -145, exitZ: 416,  owned: false, luxury: true  },
+        { id: 'dacha_sev',     name: 'Дача (Северное)',                          price: 100000, x: -248, z: -55,  exitX: -236, exitZ: -55,  owned: false, luxury: false, isDacha: true },
+        { id: 'dacha_zar',     name: 'Дача (Заречье)',                           price: 75000,  x: -245, z: -225, exitX: -233, exitZ: -225, owned: false, luxury: false, isDacha: true }
+      ];
+
+      const JOBS = [
+        { id: 'job_delivery', type: 'Доставка', name: 'Курьер (Каменск → Заречье)', x: -215, z: -368, reward: 260, steps: [
+          { x: -225, z: -210, label: 'Доставьте посылку в Заречье' },
+          { x: -215, z: -368, label: 'Вернитесь к точке курьера' }
+        ]},
+        { id: 'job_farm', type: 'Ферма', name: 'Сбор урожая (Северное)', x: -182, z: -68, reward: 320, steps: [
+          { x: -165, z: -85, label: 'Соберите зерно на участке 1' },
+          { x: -155, z: -65, label: 'Соберите зерно на участке 2' },
+          { x: -182, z: -68, label: 'Сдайте урожай на склад' }
+        ]},
+        { id: 'job_loader', type: 'Грузчик', name: 'Погрузка (Промзона)', x: -198, z: -42, reward: 340, steps: [
+          { x: -184, z: -42, label: 'Возьмите ящик на площадке' },
+          { x: -172, z: -28, label: 'Отнесите груз к рампе' },
+          { x: -198, z: -42, label: 'Отметьтесь у мастера' }
+        ]},
+        { id: 'job_cleaner', type: 'Уборка', name: 'Дворник (Бело-Новарск)', x: -168, z: 175, reward: 280, steps: [
+          { x: -148, z: 185, label: 'Уберите сквер у центра' },
+          { x: -135, z: 210, label: 'Уберите тротуар к мосту' },
+          { x: -168, z: 175, label: 'Сдайте инвентарь' }
+        ]},
+        { id: 'job_depot', type: 'Депо', name: 'Осмотр вагонов (Депо Южное)', x: 240, z: 350, reward: 420, steps: [
+          { x: 256, z: 370, label: 'Проверьте колёсную пару 1' },
+          { x: 258, z: 392, label: 'Проверьте тормоза вагона 2' },
+          { x: 242, z: 378, label: 'Проверьте сцепку' },
+          { x: 240, z: 350, label: 'Закройте смену в депо' }
+        ]},
+        { id: 'job_train_driver', type: 'Машинист', name: 'Рейс поезда (Южное ↔ Кременчуг)', x: 230, z: 362, reward: 10000, steps: [
+          { x: 230, z: 362, label: 'Смена машиниста (W/S — газ/тормоз, F — выход)' }
+        ]},
+        { id: 'job_bank', type: 'Банк', name: 'Работа в банке (Богатый район)', x: -150, z: 378, reward: 850, requiresDiploma: true, steps: [
+          { x: -120, z: 360, label: 'Инкассация: Бутик-маркет 1' },
+          { x: -185, z: 410, label: 'Инкассация: Гастроном 2' },
+          { x: -150, z: 378, label: 'Сдайте отчёт в банке' }
+        ]}
+      ];
+
+      // =========================================================================
+      // 2. Рендерер, сцены и текстуры
+      // =========================================================================
+      const canvas = document.getElementById('game-canvas');
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      } catch (e) {
+        console.error('WebGL fallback:', e);
+        return;
+      }
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x87ceeb);
+      scene.fog = new THREE.FogExp2(0x87ceeb, 0.0011);
+
+      const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.2, 1600);
+      const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x334155, 0.85);
+      scene.add(hemiLight);
+      const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.0);
+      sunLight.position.set(160, 220, 120);
+      scene.add(sunLight);
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      function createWindowViewTexture() {
+        const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+        const ctx = c.getContext('2d');
+        const g = ctx.createLinearGradient(0, 0, 0, 256);
+        g.addColorStop(0, '#38bdf8'); g.addColorStop(0.6, '#bae6fd'); g.addColorStop(1, '#1e3a8a');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, 512, 256);
+        ctx.fillStyle = '#0f172a';
+        for (let i = 0; i < 16; i++) {
+          const w = 22 + (i % 3) * 14, h = 40 + (i * 19) % 110;
+          ctx.fillRect(i * 34, 210 - h, w, h);
+        }
+        ctx.fillStyle = '#334155'; ctx.fillRect(0, 210, 512, 46);
+        return new THREE.CanvasTexture(c);
+      }
+
+      // Процедурные фасады домов с РЕАЛЬНЫМ ночным свечением окон (emissiveMap)
+      const buildingNightMaterials = [];
+      function makeBuildingFacadeMaterial(baseHex) {
+        const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+        const ctx = c.getContext('2d');
+        const ec = document.createElement('canvas'); ec.width = 256; ec.height = 256;
+        const ectx = ec.getContext('2d');
+
+        ctx.fillStyle = '#' + baseHex.toString(16).padStart(6, '0');
+        ctx.fillRect(0, 0, 256, 256);
+        ectx.fillStyle = '#000000';
+        ectx.fillRect(0, 0, 256, 256);
+
+        const cols = 4, rows = 6;
+        const padX = 16, padY = 12;
+        const wW = (256 - padX * (cols + 1)) / cols;
+        const wH = (256 - padY * (rows + 1)) / rows;
+        const litColors = ['#fef08a', '#fbbf24', '#fed7aa', '#bae6fd'];
+
+        for (let r = 0; r < rows; r++) {
+          for (let col = 0; col < cols; col++) {
+            const x = padX + col * (wW + padX);
+            const y = padY + r * (wH + padY);
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(x, y, wW, wH);
+            ctx.strokeStyle = '#64748b';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x, y, wW, wH);
+            if (Math.random() > 0.28) {
+              ectx.fillStyle = litColors[Math.floor(Math.random() * litColors.length)];
+              ectx.fillRect(x + 2, y + 2, wW - 4, wH - 4);
+            }
+          }
+        }
+        const map = new THREE.CanvasTexture(c);
+        const emissiveMap = new THREE.CanvasTexture(ec);
+        const mat = new THREE.MeshStandardMaterial({
+          map, emissiveMap, emissive: new THREE.Color(0xffffff), emissiveIntensity: 0.0, roughness: 0.78
+        });
+        buildingNightMaterials.push(mat);
+        return mat;
+      }
+
+      // Интерьеры квартир
+      const interiorScene = new THREE.Scene();
+      interiorScene.background = new THREE.Color(0x1f2937);
+      interiorScene.add(new THREE.AmbientLight(0xffffff, 0.9));
+      (function () {
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 10), new THREE.MeshLambertMaterial({ color: 0x78350f }));
+        floor.rotation.x = -Math.PI / 2; interiorScene.add(floor);
+        const ceil = new THREE.Mesh(new THREE.PlaneGeometry(12, 10), new THREE.MeshLambertMaterial({ color: 0xe5e7eb }));
+        ceil.rotation.x = Math.PI / 2; ceil.position.y = 4.5; interiorScene.add(ceil);
+        const wMat = new THREE.MeshLambertMaterial({ color: 0xd1d5db });
+        [[0,2.25,-5,12,4.5,0.25],[0,2.25,5,12,4.5,0.25],[-6,2.25,0,0.25,4.5,10],[6,2.25,0,0.25,4.5,10]].forEach(([x,y,z,w,h,d]) => {
+          const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wMat); m.position.set(x, y, z); interiorScene.add(m);
+        });
+        const win = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 2.4), new THREE.MeshBasicMaterial({ map: createWindowViewTexture() }));
+        win.position.set(0, 2.4, -4.85); interiorScene.add(win);
+        const bed = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.6, 3.0), new THREE.MeshLambertMaterial({ color: 0x3b82f6 }));
+        bed.position.set(-3.6, 0.3, -2.6); interiorScene.add(bed);
+        const table = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.8, 1.2), new THREE.MeshLambertMaterial({ color: 0x92400e }));
+        table.position.set(3.2, 0.4, -2.8); interiorScene.add(table);
+        const door = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.4, 0.25), new THREE.MeshLambertMaterial({ color: 0x4b5563 }));
+        door.position.set(0, 1.2, 4.8); interiorScene.add(door);
+      })();
+
+      const luxuryInteriorScene = new THREE.Scene();
+      luxuryInteriorScene.background = new THREE.Color(0x111827);
+      luxuryInteriorScene.add(new THREE.AmbientLight(0xfff7e6, 1.05));
+      const luxLamp = new THREE.PointLight(0xffd700, 1.4, 28);
+      luxLamp.position.set(0, 4.4, 0); luxuryInteriorScene.add(luxLamp);
+      (function () {
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 12), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
+        floor.rotation.x = -Math.PI / 2; luxuryInteriorScene.add(floor);
+        const carpet = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 4.5), new THREE.MeshLambertMaterial({ color: 0x7f1d1d }));
+        carpet.rotation.x = -Math.PI / 2; carpet.position.set(0, 0.02, -0.5); luxuryInteriorScene.add(carpet);
+        const ceil = new THREE.Mesh(new THREE.PlaneGeometry(14, 12), new THREE.MeshLambertMaterial({ color: 0xfef3c7 }));
+        ceil.rotation.x = Math.PI / 2; ceil.position.y = 5.4; luxuryInteriorScene.add(ceil);
+        const wMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+        [[0,2.7,-6,14,5.4,0.3],[0,2.7,6,14,5.4,0.3],[-7,2.7,0,0.3,5.4,12],[7,2.7,0,0.3,5.4,12]].forEach(([x,y,z,w,h,d]) => {
+          const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wMat); m.position.set(x, y, z); luxuryInteriorScene.add(m);
+        });
+        const win = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 3.2), new THREE.MeshBasicMaterial({ map: createWindowViewTexture() }));
+        win.position.set(0, 2.8, -5.82); luxuryInteriorScene.add(win);
+        const bed = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.7, 3.5), new THREE.MeshLambertMaterial({ color: 0xd97706 }));
+        bed.position.set(-4.4, 0.35, -3.2); luxuryInteriorScene.add(bed);
+        const sofa = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.9, 1.4), new THREE.MeshLambertMaterial({ color: 0x10b981 }));
+        sofa.position.set(0, 0.45, -1.6); luxuryInteriorScene.add(sofa);
+        const tv = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.6, 0.18), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+        tv.position.set(4.5, 2.4, -5.75); luxuryInteriorScene.add(tv);
+        const door = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.6, 0.25), new THREE.MeshLambertMaterial({ color: 0xd4af37 }));
+        door.position.set(0, 1.3, 5.8); luxuryInteriorScene.add(door);
+      })();
+
+      // Детализированный 3D-тоннель метро
+      const metroTunnelScene = new THREE.Scene();
+      metroTunnelScene.background = new THREE.Color(0x090d16);
+      metroTunnelScene.fog = new THREE.FogExp2(0x090d16, 0.013);
+      metroTunnelScene.add(new THREE.AmbientLight(0x94a3b8, 0.75));
+      const tunnelLight = new THREE.PointLight(0x38bdf8, 1.6, 90);
+      tunnelLight.position.set(0, 6.5, -15);
+      metroTunnelScene.add(tunnelLight);
+      const metroLeftTrain = new THREE.Group();
+      const metroRightTrain = new THREE.Group();
+      let metroLeftMat = null, metroRightMat = null;
+      (function () {
+        const railMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+        const bedMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+        [-5.8, 5.8].forEach(bx => {
+          const bed = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.4, 150), bedMat);
+          bed.position.set(bx, -0.4, -35); metroTunnelScene.add(bed);
+          [-0.9, 0.9].forEach(rx => {
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 150), railMat);
+            rail.position.set(bx + rx, -0.1, -35); metroTunnelScene.add(rail);
+          });
+        });
+        const platform = new THREE.Mesh(new THREE.BoxGeometry(5.8, 1.1, 96), new THREE.MeshLambertMaterial({ color: 0x475569 }));
+        platform.position.set(0, 0.25, -20); metroTunnelScene.add(platform);
+        [-2.6, 2.6].forEach(sx => {
+          const strip = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 96), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+          strip.position.set(sx, 0.84, -20); metroTunnelScene.add(strip);
+        });
+        const arch = new THREE.Mesh(new THREE.BoxGeometry(19, 0.8, 150), new THREE.MeshLambertMaterial({ color: 0x0f172a }));
+        arch.position.set(0, 8.2, -35); metroTunnelScene.add(arch);
+        [-9.4, 9.4].forEach(wx => {
+          const wall = new THREE.Mesh(new THREE.BoxGeometry(0.8, 9, 150), bedMat);
+          wall.position.set(wx, 4, -35); metroTunnelScene.add(wall);
+        });
+        // Арочные рёбра и люминесцентные лампы
+        const ribMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+        const lampMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
+        for (let z = -95; z <= 25; z += 12) {
+          const rib = new THREE.Mesh(new THREE.BoxGeometry(18.6, 0.45, 0.6), ribMat);
+          rib.position.set(0, 7.6, z); metroTunnelScene.add(rib);
+          const lamp = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.14, 0.5), lampMat);
+          lamp.position.set(0, 7.3, z); metroTunnelScene.add(lamp);
+        }
+        const exitGate = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.2, 0.5), new THREE.MeshLambertMaterial({ color: 0x10b981 }));
+        exitGate.position.set(0, 2.3, 22); metroTunnelScene.add(exitGate);
+
+        // ТОЛЬКО ЭТА ФУНКЦИЯ ОБНОВЛЕНА: детализированный вагон метро в тоннеле
+        function makeMetroCar(color) {
+          const g = new THREE.Group();
+          const hex = '#' + color.toString(16).padStart(6, '0');
+          const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, 512, 128);
+          ctx.fillStyle = hex; ctx.fillRect(0, 0, 512, 24);
+          ctx.fillRect(0, 82, 512, 46);
+          ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 74, 512, 8);
+          for (let i = 0; i < 4; i++) {
+            const dx = 34 + i * 120;
+            ctx.fillStyle = '#334155'; ctx.fillRect(dx, 28, 42, 92);
+            ctx.fillStyle = '#0ea5e9'; ctx.globalAlpha = 0.25;
+            ctx.fillRect(dx + 4, 34, 15, 42); ctx.fillRect(dx + 23, 34, 15, 42);
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = '#fef08a';
+            if (i < 3) ctx.fillRect(dx + 54, 34, 54, 32);
+          }
+          const sideTex = new THREE.CanvasTexture(c);
+          const sideMat = new THREE.MeshStandardMaterial({ map: sideTex, metalness: 0.35, roughness: 0.35 });
+          const roofMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.4, roughness: 0.5 });
+          const mat = new THREE.MeshStandardMaterial({ color, metalness: 0.35, roughness: 0.35 });
+
+          const body = new THREE.Mesh(new THREE.BoxGeometry(3.25, 3.05, 24), [sideMat, sideMat, roofMat, roofMat, mat, mat]);
+          body.position.set(0, 2.15, 0); g.add(body);
+          const roofCap = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.22, 23.6), new THREE.MeshLambertMaterial({ color: 0x475569 }));
+          roofCap.position.set(0, 3.74, 0); g.add(roofCap);
+          [-7, 0, 7].forEach(vz => {
+            const ac = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.28, 2.2), new THREE.MeshLambertMaterial({ color: 0x64748b }));
+            ac.position.set(0, 3.92, vz); g.add(ac);
+          });
+          const bogieMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+          [-8.5, 8.5].forEach(bz => {
+            const bogie = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.6, 2.8), bogieMat);
+            bogie.position.set(0, 0.38, bz); g.add(bogie);
+          });
+          [1, -1].forEach(end => {
+            const z = end * 12.02;
+            const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.7, 1.15, 0.14), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+            windshield.position.set(0, 2.65, z); g.add(windshield);
+            const led = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.26, 0.16), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+            led.position.set(0, 3.38, z); g.add(led);
+            const hlColor = end === 1 ? 0xfef08a : 0xef4444;
+            [-1.05, 1.05].forEach(hx => {
+              const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.24, 0.16), new THREE.MeshBasicMaterial({ color: hlColor }));
+              lamp.position.set(hx, 1.35, z); g.add(lamp);
+            });
+          });
+          return { g, mat };
+        }
+        const lc = makeMetroCar(0xdc2626); metroLeftMat = lc.mat; metroLeftTrain.add(lc.g);
+        metroLeftTrain.position.set(-5.8, -0.2, 45); metroTunnelScene.add(metroLeftTrain);
+        const rc = makeMetroCar(0x2563eb); metroRightMat = rc.mat; metroRightTrain.add(rc.g);
+        metroRightTrain.position.set(5.8, -0.2, -95); metroTunnelScene.add(metroRightTrain);
+      })();
+
+      // =========================================================================
+      // 3. Земля, река Нова, дороги, мосты, фонари, деревья и контактная сеть
+      // =========================================================================
+      const matGround = new THREE.MeshLambertMaterial({ color: 0x3b6e38 });
+      const matWater = new THREE.MeshLambertMaterial({ color: 0x0284c7, transparent: true, opacity: 0.88 });
+      const matRoad = new THREE.MeshLambertMaterial({ color: 0x334155, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+      const matRoadMarking = new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      const matRailBed = new THREE.MeshLambertMaterial({ color: 0x57534e, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+
+      const leftWidth = -WORLD_MIN_X - RIVER_WIDTH / 2;
+      const rightWidth = WORLD_MAX_X - RIVER_WIDTH / 2;
+      const groundL = new THREE.Mesh(new THREE.PlaneGeometry(leftWidth, WORLD_HALF_Z * 2), matGround);
+      groundL.rotation.x = -Math.PI / 2; groundL.position.x = WORLD_MIN_X + leftWidth / 2; scene.add(groundL);
+      const groundR = new THREE.Mesh(new THREE.PlaneGeometry(rightWidth, WORLD_HALF_Z * 2), matGround);
+      groundR.rotation.x = -Math.PI / 2; groundR.position.x = RIVER_WIDTH / 2 + rightWidth / 2; scene.add(groundR);
+      const river = new THREE.Mesh(new THREE.PlaneGeometry(RIVER_WIDTH, WORLD_HALF_Z * 2), matWater);
+      river.rotation.x = -Math.PI / 2; river.position.y = -0.35; scene.add(river);
+
+      function getSurfaceY(x, z, baseY) {
+        const onRoadBridge = Math.abs(z - ROAD_BRIDGE_Z) <= 8.5 && Math.abs(x) <= RIVER_WIDTH / 2 + 9;
+        const onRailBridge = Math.abs(z - RAIL_BRIDGE_Z) <= 6.5 && Math.abs(x) <= RIVER_WIDTH / 2 + 9;
+        const onRichBridge = Math.abs(z - RICH_BRIDGE_Z) <= 8.5 && Math.abs(x) <= RIVER_WIDTH / 2 + 9;
+        if (onRoadBridge || onRailBridge || onRichBridge) return 0.92;
+        return Math.max(baseY || 0.12, 0.12);
+      }
+
+      function buildRibbon(curve, width, yOffset, material, segments = 220, renderOrder = 1) {
+        const pts = curve.getPoints(segments);
+        const positions = [], indices = [];
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          const next = pts[Math.min(pts.length - 1, i + 1)];
+          const prev = pts[Math.max(0, i - 1)];
+          const tx = next.x - prev.x, tz = next.z - prev.z;
+          const len = Math.hypot(tx, tz) || 1;
+          const nx = -tz / len, nz = tx / len;
+          const y = getSurfaceY(p.x, p.z, p.y) + yOffset;
+          positions.push(p.x + nx * width / 2, y, p.z + nz * width / 2);
+          positions.push(p.x - nx * width / 2, y, p.z - nz * width / 2);
+          if (i < pts.length - 1) {
+            const base = i * 2;
+            indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+          }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        const mesh = new THREE.Mesh(geo, material);
+        mesh.renderOrder = renderOrder;
+        scene.add(mesh);
+        return pts;
+      }
+
+      const ROAD_POINTS = [
+        new THREE.Vector3(-250, 0.12, -410), new THREE.Vector3(-245, 0.12, -310),
+        new THREE.Vector3(-225, 0.12, -210), new THREE.Vector3(-230, 0.12, -25),
+        new THREE.Vector3(-215, 0.12, 75),   new THREE.Vector3(-195, 0.12, 165),
+        new THREE.Vector3(-135, 0.12, 235),  new THREE.Vector3(-60,  0.12, ROAD_BRIDGE_Z),
+        new THREE.Vector3(0,    0.72, ROAD_BRIDGE_Z), new THREE.Vector3(60, 0.12, ROAD_BRIDGE_Z),
+        new THREE.Vector3(155,  0.12, 225),  new THREE.Vector3(205,  0.12, 310),
+        new THREE.Vector3(225,  0.12, 390)
+      ];
+      const RAIL_POINTS = [
+        new THREE.Vector3(268,  0.12, 425),  new THREE.Vector3(260,  0.12, 300),
+        new THREE.Vector3(210,  0.12, 195),  new THREE.Vector3(60,   0.12, RAIL_BRIDGE_Z),
+        new THREE.Vector3(0,    0.72, RAIL_BRIDGE_Z), new THREE.Vector3(-60, 0.12, RAIL_BRIDGE_Z),
+        new THREE.Vector3(-165, 0.12, 175),  new THREE.Vector3(-270, 0.12, 95),
+        new THREE.Vector3(-278, 0.12, -80),  new THREE.Vector3(-280, 0.12, -260),
+        new THREE.Vector3(-285, 0.12, -430), new THREE.Vector3(-110, 0.12, -420),
+        new THREE.Vector3(220,  0.12, -340), new THREE.Vector3(520,  0.12, -265)
+      ];
+
+      const roadCurve = new THREE.CatmullRomCurve3(ROAD_POINTS);
+      const railCurve = new THREE.CatmullRomCurve3(RAIL_POINTS);
+      const roadSamples = buildRibbon(roadCurve, 14.2, 0.35, matRoad, 240, 2);
+      buildRibbon(roadCurve, 0.55, 0.42, matRoadMarking, 240, 3);
+      const railSamples = buildRibbon(railCurve, 7.2, 0.30, matRailBed, 300, 2);
+
+      // Контактная сеть (опоры, консоли, изоляторы и 2 провода над рельсами)
+      (function buildCatenary() {
+        const poleMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+        const wireMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
+        const insMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+        const contactPts = [];
+        const messengerPts = [];
+        for (let i = 0; i < railSamples.length; i += 3) {
+          const p = railSamples[i];
+          const baseY = getSurfaceY(p.x, p.z, p.y);
+          contactPts.push(new THREE.Vector3(p.x, baseY + 5.15, p.z));
+          messengerPts.push(new THREE.Vector3(p.x, baseY + 6.05, p.z));
+          if (i % 15 === 0 && i + 1 < railSamples.length) {
+            const next = railSamples[i + 1];
+            const tx = next.x - p.x, tz = next.z - p.z;
+            const len = Math.hypot(tx, tz) || 1;
+            const nx = -tz / len, nz = tx / len;
+            const side = 4.3;
+            const px = p.x + nx * side, pz = p.z + nz * side;
+            const pole = new THREE.Mesh(new THREE.BoxGeometry(0.28, 7.2, 0.28), poleMat);
+            pole.position.set(px, baseY + 3.6, pz); scene.add(pole);
+            const arm = new THREE.Mesh(new THREE.BoxGeometry(side + 0.6, 0.16, 0.16), poleMat);
+            arm.position.set(p.x + nx * (side / 2), baseY + 6.1, p.z + nz * (side / 2));
+            arm.rotation.y = Math.atan2(-nz, nx);
+            scene.add(arm);
+            const ins = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.45, 6), insMat);
+            ins.position.set(p.x, baseY + 5.55, p.z); scene.add(ins);
+          }
+        }
+        const contactGeo = new THREE.BufferGeometry().setFromPoints(contactPts);
+        scene.add(new THREE.Line(contactGeo, wireMat));
+        const messengerGeo = new THREE.BufferGeometry().setFromPoints(messengerPts);
+        scene.add(new THREE.Line(messengerGeo, wireMat));
+      })();
+
+      const extraRoadCurves = [
+        new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-420, 0.12, -430), new THREE.Vector3(-430, 0.12, 0),
+          new THREE.Vector3(-410, 0.12, 445),  new THREE.Vector3(-145, 0.12, 455),
+          new THREE.Vector3(0,    0.12, 455),  new THREE.Vector3(380,  0.12, 445),
+          new THREE.Vector3(410,  0.12, 0),    new THREE.Vector3(380,  0.12, -420),
+          new THREE.Vector3(-420, 0.12, -430)
+        ]),
+        new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-245, 0.12, -380), new THREE.Vector3(-50, 0.12, -360),
+          new THREE.Vector3(220,  0.12, -305), new THREE.Vector3(520, 0.12, -240)
+        ]),
+        new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-235, 0.12, 375), new THREE.Vector3(-145, 0.12, 375),
+          new THREE.Vector3(-60,  0.12, RICH_BRIDGE_Z), new THREE.Vector3(0, 0.72, RICH_BRIDGE_Z),
+          new THREE.Vector3(65,   0.12, RICH_BRIDGE_Z), new THREE.Vector3(165, 0.12, 385),
+          new THREE.Vector3(225,  0.12, 390)
+        ]),
+        new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-240, 0.12, -395), new THREE.Vector3(-175, 0.12, -400),
+          new THREE.Vector3(-160, 0.12, -365), new THREE.Vector3(-235, 0.12, -350)
+        ]),
+        new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-195, 0.12, 165), new THREE.Vector3(-145, 0.12, 260),
+          new THREE.Vector3(-145, 0.12, 375), new THREE.Vector3(-145, 0.12, 445)
+        ]),
+        new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-235, 0.12, 120), new THREE.Vector3(-115, 0.12, 120),
+          new THREE.Vector3(-115, 0.12, 225)
+        ]),
+        new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-215, 0.12, 412), new THREE.Vector3(-145, 0.12, 412),
+          new THREE.Vector3(-85,  0.12, 412)
+        ])
+      ];
+      const extraRoadSamples = [];
+      extraRoadCurves.forEach(c => {
+        extraRoadSamples.push(buildRibbon(c, 9.5, 0.34, matRoad, 110, 2));
+        buildRibbon(c, 0.4, 0.41, matRoadMarking, 110, 3);
+      });
+
+      const streetLampBulbMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      function buildBridge(zPos, width) {
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(RIVER_WIDTH + 18, 0.85, width + 1.5), new THREE.MeshLambertMaterial({ color: 0x475569 }));
+        deck.position.set(0, 0.5, zPos); scene.add(deck);
+        const railMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+        [-1, 1].forEach(side => {
+          const g = new THREE.Mesh(new THREE.BoxGeometry(RIVER_WIDTH + 18, 1.3, 0.45), railMat);
+          g.position.set(0, 1.3, zPos + side * (width / 2 + 0.5)); scene.add(g);
+        });
+      }
+      buildBridge(ROAD_BRIDGE_Z, 14.2);
+      buildBridge(RAIL_BRIDGE_Z, 8.5);
+      buildBridge(RICH_BRIDGE_Z, 12.0);
+
+      function isNearBridgeOrTrack(x, z, pad = 14) {
+        const onAnyBridge =
+          (Math.abs(z - ROAD_BRIDGE_Z) <= 13 && Math.abs(x) <= RIVER_WIDTH / 2 + 16) ||
+          (Math.abs(z - RAIL_BRIDGE_Z) <= 12 && Math.abs(x) <= RIVER_WIDTH / 2 + 16) ||
+          (Math.abs(z - RICH_BRIDGE_Z) <= 13 && Math.abs(x) <= RIVER_WIDTH / 2 + 16);
+        if (onAnyBridge) return true;
+        for (let i = 0; i < railSamples.length; i += 2) {
+          if (Math.hypot(x - railSamples[i].x, z - railSamples[i].z) < pad) return true;
+        }
+        return false;
+      }
+
+      // Фонари вдоль главной дороги (строго вне мостов и ЖД-путей)
+      for (let i = 10; i < roadSamples.length - 10; i += 24) {
+        const p = roadSamples[i];
+        const lx = p.x + 9.2, lz = p.z;
+        if (isNearBridgeOrTrack(lx, lz, 9.5)) continue;
+        const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 6, 6), new THREE.MeshLambertMaterial({ color: 0x475569 }));
+        lamp.position.set(lx, 3, lz); scene.add(lamp);
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 8), streetLampBulbMat);
+        bulb.position.set(lx, 6.2, lz); scene.add(bulb);
+      }
+
+      // =========================================================================
+      // 4. Застройка (с окнами и руфингом), деревья и коллизии
+      // =========================================================================
+      const colliders = [];
+      const protectedPoints = [
+        ...SETTLEMENTS.map(s => ({ x: s.x, z: s.z, r: 16 })),
+        ...SHOPS.map(s => ({ x: s.x, z: s.z, r: 10 })),
+        ...BUSINESSES.map(b => ({ x: b.x, z: b.z, r: 10 })),
+        ...REPAIR_SPOTS.map(s => ({ x: s.x, z: s.z, r: 10 })),
+        { x: DEALER_SPOT.x, z: DEALER_SPOT.z, r: 14 },
+        ...APARTMENTS.map(a => ({ x: a.x, z: a.z, r: 9 })),
+        ...APARTMENTS.map(a => ({ x: a.exitX, z: a.exitZ, r: 8 })),
+        ...JOBS.map(j => ({ x: j.x, z: j.z, r: 9 }))
+      ];
+
+      function isOnRoadOrRail(x, z, padX = 10, padZ = 10) {
+        const roadClear = 8.2 + Math.max(padX, padZ) * 0.5;
+        const railClear = 8.5 + Math.max(padX, padZ) * 0.5;
+        for (let i = 0; i < roadSamples.length; i += 1) {
+          if (Math.hypot(x - roadSamples[i].x, z - roadSamples[i].z) < roadClear) return true;
+        }
+        for (let r = 0; r < extraRoadSamples.length; r++) {
+          const arr = extraRoadSamples[r];
+          for (let i = 0; i < arr.length; i += 2) {
+            if (Math.hypot(x - arr[i].x, z - arr[i].z) < roadClear - 1.0) return true;
+          }
+        }
+        for (let i = 0; i < railSamples.length; i += 1) {
+          if (Math.hypot(x - railSamples[i].x, z - railSamples[i].z) < railClear) return true;
+        }
+        if (isNearBridgeOrTrack(x, z, 11)) return true;
+        return false;
+      }
+
+      function isProtectedZone(x, z, w, d) {
+        const r = Math.hypot(w, d) / 2;
+        if (Math.abs(x) < RIVER_WIDTH / 2 + 12 + r * 0.4) return true;
+        if (Math.abs(z - ROAD_BRIDGE_Z) < 16 && Math.abs(x) < 60) return true;
+        if (Math.abs(z - RAIL_BRIDGE_Z) < 16 && Math.abs(x) < 60) return true;
+        if (Math.abs(z - RICH_BRIDGE_Z) < 16 && Math.abs(x) < 60) return true;
+        for (let i = 0; i < protectedPoints.length; i++) {
+          if (Math.hypot(x - protectedPoints[i].x, z - protectedPoints[i].z) < protectedPoints[i].r + r * 0.45) return true;
+        }
+        return false;
+      }
+
+      function addBuilding(x, z, w, h, d, color, force = false) {
+        if (!force && (isOnRoadOrRail(x, z, w, d) || isProtectedZone(x, z, w, d))) return false;
+        const sideMat = makeBuildingFacadeMaterial(color);
+        const roofMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+        const m = new THREE.Mesh(
+          new THREE.BoxGeometry(w, h, d),
+          [sideMat, sideMat, roofMat, roofMat, sideMat, sideMat]
+        );
+        m.position.set(x, h / 2, z); scene.add(m);
+        // Парапет на крыше
+        const para = new THREE.Mesh(new THREE.BoxGeometry(w + 0.4, 0.55, d + 0.4), new THREE.MeshLambertMaterial({ color: 0x475569 }));
+        para.position.set(x, h + 0.25, z); scene.add(para);
+        colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, h });
+        return true;
+      }
+
+      function populateDistrict(cx, cz, cols, rows, stepX, stepZ, palette, minH, maxH, minW, maxW) {
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const x = cx + (c - (cols - 1) / 2) * stepX + (Math.random() - 0.5) * 4;
+            const z = cz + (r - (rows - 1) / 2) * stepZ + (Math.random() - 0.5) * 4;
+            const w = minW + Math.random() * (maxW - minW);
+            const d = minW + Math.random() * (maxW - minW);
+            const h = minH + Math.random() * (maxH - minH);
+            addBuilding(x, z, w, h, d, palette[Math.floor(Math.random() * palette.length)], false);
+          }
+        }
+      }
+
+      const urbanPalette = [0xcbd5e1, 0x94a3b8, 0x64748b, 0x7c8ea6, 0x9ca3af];
+      const richPalette = [0xf8fafc, 0xe2e8f0, 0x334155, 0x475569, 0xfef3c7];
+      const kremPalette = [0x93c5fd, 0x60a5fa, 0x94a3b8, 0xcbd5e1, 0xe2e8f0];
+
+      addBuilding(-150, 392, 22, 24, 18, 0xd4af37, true); // Банк
+      addBuilding(-182, 66,  20, 18, 16, 0x6366f1, true); // Университет
+      addBuilding(-256, -55, 10, 6,  10, 0x16a34a, true);
+      addBuilding(-253, -225,10, 6,  10, 0x15803d, true);
+      addBuilding(-120, 344, 14, 8,  12, 0x10b981, true);
+      addBuilding(-202, 412, 14, 8,  12, 0x10b981, true);
+      addBuilding(-76,  412, 16, 7,  14, 0x0284c7, true);
+      addBuilding(-145, 448, 22, 26, 16, 0x1e293b, true);
+      addBuilding(-206, 356, 16, 14, 14, 0x94a3b8, true);
+      addBuilding(562, -215, 16, 26, 16, 0x38bdf8, true);
+      addBuilding(476, -215, 14, 10, 12, 0x10b981, true);
+
+      populateDistrict(-200, -375, 5, 5, 22, 22, urbanPalette, 10, 22, 10, 15);
+      populateDistrict(-175, 160,  6, 6, 24, 24, urbanPalette, 14, 34, 12, 17);
+      populateDistrict(175,  235,  6, 6, 25, 25, urbanPalette, 12, 30, 12, 17);
+      populateDistrict(-165, 385,  5, 4, 28, 26, richPalette,  18, 38, 13, 18);
+      populateDistrict(535, -200,  5, 4, 24, 24, kremPalette,  14, 32, 12, 16);
+
+      // Деревья по всему миру
+      const trunkMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+      const leafMat = new THREE.MeshLambertMaterial({ color: 0x166534 });
+      for (let i = 0; i < 120; i++) {
+        const tx = WORLD_MIN_X + 35 + Math.random() * (WORLD_MAX_X - WORLD_MIN_X - 70);
+        const tz = -WORLD_HALF_Z + 35 + Math.random() * (WORLD_HALF_Z * 2 - 70);
+        if (Math.abs(tx) < RIVER_WIDTH / 2 + 16 || isOnRoadOrRail(tx, tz, 11, 11) || isProtectedZone(tx, tz, 10, 10)) continue;
+        if (Math.hypot(tx - 520, tz - (-240)) < 65) continue;
+        const g = new THREE.Group();
+        const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 3.2, 6), trunkMat);
+        tr.position.y = 1.6; g.add(tr);
+        const cr = new THREE.Mesh(new THREE.ConeGeometry(2.2, 5.2, 7), leafMat);
+        cr.position.y = 5.0; g.add(cr);
+        g.position.set(tx, 0, tz); scene.add(g);
+      }
+
+      function resolveCollisions(pos, radius, y = 0) {
+        let hit = false;
+        for (let i = 0; i < colliders.length; i++) {
+          const b = colliders[i];
+          if (y >= b.h - 0.1) continue; // На крыше можно свободно ходить
+          const nearX = Math.max(b.minX, Math.min(pos.x, b.maxX));
+          const nearZ = Math.max(b.minZ, Math.min(pos.z, b.maxZ));
+          const dx = pos.x - nearX, dz = pos.z - nearZ;
+          const dist = Math.hypot(dx, dz);
+          if (dist < radius) {
+            hit = true;
+            if (dist > 0.0001) {
+              const push = radius - dist;
+              pos.x += (dx / dist) * push; pos.z += (dz / dist) * push;
+            } else pos.x += radius;
+          }
+        }
+        return hit;
+      }
+
+      function getBuildingAt(pos, pad = 2.6) {
+        for (let i = 0; i < colliders.length; i++) {
+          const b = colliders[i];
+          const nearX = Math.max(b.minX, Math.min(pos.x, b.maxX));
+          const nearZ = Math.max(b.minZ, Math.min(pos.z, b.maxZ));
+          if (Math.hypot(pos.x - nearX, pos.z - nearZ) < pad) return b;
+        }
+        return null;
+      }
+
+      function getRoofHeightAt(pos) {
+        for (let i = 0; i < colliders.length; i++) {
+          const b = colliders[i];
+          if (pos.x >= b.minX - 0.3 && pos.x <= b.maxX + 0.3 && pos.z >= b.minZ - 0.3 && pos.z <= b.maxZ + 0.3) {
+            return b.h;
+          }
+        }
+        return null;
+      }
+
+      // Маяки точек интереса
+      function addBeacon(x, z, color) {
+        const m = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.4, 1.4, 8, 12, 1, true),
+          new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.42, side: THREE.DoubleSide })
+        );
+        m.position.set(x, 4, z); scene.add(m);
+      }
+      BUSINESSES.forEach(b => addBeacon(b.x, b.z, 0xf97316));
+      SHOPS.forEach(s => addBeacon(s.x, s.z, 0x34d399));
+      JOBS.forEach(j => addBeacon(j.x, j.z, 0xfbbf24));
+      APARTMENTS.forEach(a => addBeacon(a.x, a.z, a.luxury ? 0xfacc15 : 0xa855f7));
+      REPAIR_SPOTS.forEach(r => addBeacon(r.x, r.z, 0x06b6d4));
+      addBeacon(DEALER_SPOT.x, DEALER_SPOT.z, 0x3b82f6);
+      addBeacon(BUS_DEPOT_SPOT.x, BUS_DEPOT_SPOT.z, 0x22c55e);
+      addBeacon(METRO_DEPOT_SPOT.x, METRO_DEPOT_SPOT.z, 0xe11d48);
+      addBeacon(UNIVERSITY_SPOT.x, UNIVERSITY_SPOT.z, 0x6366f1);
+      Object.values(METRO_STATIONS).forEach(st => addBeacon(st.x, st.z, 0x38bdf8));
+
+      const jobTargetBeacon = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.0, 2.0, 14, 12, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+      );
+      jobTargetBeacon.visible = false; scene.add(jobTargetBeacon);
+
+      const jobArrowGroup = new THREE.Group();
+      const arrowShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.4, 8), new THREE.MeshBasicMaterial({ color: 0xfb923c }));
+      arrowShaft.rotation.x = Math.PI / 2; arrowShaft.position.z = -0.35; jobArrowGroup.add(arrowShaft);
+      const arrowHead = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.95, 8), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+      arrowHead.rotation.x = -Math.PI / 2; arrowHead.position.z = -1.1; jobArrowGroup.add(arrowHead);
+      jobArrowGroup.visible = false; scene.add(jobArrowGroup);
+
+      // =========================================================================
+      // 5. Поезд (локомотив + 6 вагонов), пантографы, искры и САПСАН
+      // =========================================================================
+      function makeTrainSideTexture(bg, stripe, winColor, label) {
+        const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = bg; ctx.fillRect(0, 0, 256, 128);
+        ctx.fillStyle = stripe; ctx.fillRect(0, 74, 256, 18);
+        ctx.fillStyle = winColor;
+        for (let i = 0; i < 6; i++) ctx.fillRect(14 + i * 38, 26, 26, 36);
+        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 14px sans-serif'; ctx.fillText(label, 14, 114);
+        return new THREE.CanvasTexture(c);
+      }
+      const locoSideTex = makeTrainSideTexture('#b91c1c', '#facc15', '#0f172a', 'ЭП-300');
+      const wagonSideTex = makeTrainSideTexture('#d97706', '#fef3c7', '#1e293b', 'NV RAIL');
+      const sapsanSideTex = makeTrainSideTexture('#f8fafc', '#dc2626', '#0f172a', 'САПСАН');
+      const sapsanNoseTex = makeTrainSideTexture('#e2e8f0', '#dc2626', '#0f172a', 'ЭВС');
+
+      function createPantograph() {
+        const g = new THREE.Group();
+        const mat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+        const base = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.14, 1.2), mat);
+        g.add(base);
+        const armL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.4, 0.1), mat);
+        armL.position.set(0, 0.65, -0.35); armL.rotation.x = 0.45; g.add(armL);
+        const armR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.4, 0.1), mat);
+        armR.position.set(0, 0.65, 0.35); armR.rotation.x = -0.45; g.add(armR);
+        const topBar = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.1, 0.25), new THREE.MeshLambertMaterial({ color: 0xdc2626 }));
+        topBar.position.set(0, 1.32, 0); g.add(topBar);
+        return g;
+      }
+
+      const bogieMatShared = new THREE.MeshLambertMaterial({ color: 0x111827 });
+      const trainSections = [];
+      const trainPantographs = {};
+      (function buildRegularTrain() {
+        const lSide = new THREE.MeshLambertMaterial({ map: locoSideTex });
+        const lTop = new THREE.MeshLambertMaterial({ color: 0x7f1d1d });
+        const wSide = new THREE.MeshLambertMaterial({ map: wagonSideTex });
+        const wTop = new THREE.MeshLambertMaterial({ color: 0xb45309 });
+        for (let i = 0; i < 7; i++) {
+          const isLoco = i === 0;
+          const g = new THREE.Group();
+          const body = new THREE.Mesh(
+            new THREE.BoxGeometry(isLoco ? 3.2 : 3.0, isLoco ? 3.0 : 2.7, isLoco ? 8.6 : 7.8),
+            isLoco ? [lSide, lSide, lTop, bogieMatShared, lSide, lSide] : [wSide, wSide, wTop, bogieMatShared, wSide, wSide]
+          );
+          body.position.y = isLoco ? 1.9 : 1.75; g.add(body);
+          if (isLoco) {
+            const hl = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.32, 0.2), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+            hl.position.set(0, 1.3, 4.35); g.add(hl);
+          }
+          [-2.6, 2.6].forEach(zo => {
+            const b = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.55, 1.6), bogieMatShared);
+            b.position.set(0, 0.38, zo); g.add(b);
+          });
+          // Пантографы на локомотиве (0), 2-м (2) и 5-м (5) вагонах
+          if (i === 0 || i === 2 || i === 5) {
+            const panto = createPantograph();
+            panto.position.set(0, isLoco ? 3.45 : 3.12, 0);
+            g.add(panto);
+            trainPantographs[i] = { group: panto, swing: 0, vel: 0 };
+          }
+          scene.add(g);
+          trainSections.push(g);
+        }
+      })();
+      const trainState = { t: 0.02, dir: 1, speed: 0.02, pause: 5.0 };
+
+      // Искры пантографа
+      const sparks = [];
+      const sparkGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+      const sparkMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      function emitSparks(worldPos) {
+        for (let i = 0; i < 10; i++) {
+          const s = new THREE.Mesh(sparkGeo, sparkMat);
+          s.position.copy(worldPos);
+          scene.add(s);
+          sparks.push({
+            mesh: s, life: 0.45 + Math.random() * 0.3,
+            vx: (Math.random() - 0.5) * 9, vy: 2 + Math.random() * 5, vz: (Math.random() - 0.5) * 9
+          });
+        }
+      }
+      function updateSparks(dt) {
+        for (let i = sparks.length - 1; i >= 0; i--) {
+          const sp = sparks[i];
+          sp.life -= dt;
+          sp.vy -= 14 * dt;
+          sp.mesh.position.x += sp.vx * dt;
+          sp.mesh.position.y += sp.vy * dt;
+          sp.mesh.position.z += sp.vz * dt;
+          if (sp.life <= 0) { scene.remove(sp.mesh); sparks.splice(i, 1); }
+        }
+      }
+
+      // Скоростной поезд САПСАН (раз в 3 минуты, скорость 0.069 = 345 км/ч)
+      const sapsanSections = [];
+      const sapsanPantographs = {};
+      (function buildSapsanTrain() {
+        const sideMat = new THREE.MeshLambertMaterial({ map: sapsanSideTex });
+        const noseSideMat = new THREE.MeshLambertMaterial({ map: sapsanNoseTex });
+        const whiteMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+        const redMat = new THREE.MeshLambertMaterial({ color: 0xdc2626 });
+        for (let i = 0; i < 7; i++) {
+          const isFront = i === 0, isTail = i === 6;
+          const g = new THREE.Group();
+          const body = new THREE.Mesh(
+            new THREE.BoxGeometry(3.1, 2.75, isFront || isTail ? 8.2 : 7.8),
+            [isFront || isTail ? noseSideMat : sideMat, isFront || isTail ? noseSideMat : sideMat, whiteMat, bogieMatShared, redMat, whiteMat]
+          );
+          body.position.y = 1.72; g.add(body);
+          if (isFront || isTail) {
+            const nd = isFront ? 1 : -1;
+            const cone = new THREE.Mesh(new THREE.ConeGeometry(1.5, 3.2, 4), whiteMat);
+            cone.rotation.x = nd * Math.PI / 2; cone.rotation.y = Math.PI / 4;
+            cone.position.set(0, 1.55, nd * 5.6); g.add(cone);
+            const hl = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.3, 0.2), new THREE.MeshBasicMaterial({ color: isFront ? 0xfef08a : 0xef4444 }));
+            hl.position.set(0, 1.15, nd * 4.2); g.add(hl);
+          }
+          [-2.5, 2.5].forEach(zo => {
+            const b = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.55, 1.6), bogieMatShared);
+            b.position.set(0, 0.38, zo); g.add(b);
+          });
+          if (i === 0 || i === 2 || i === 5) {
+            const panto = createPantograph();
+            panto.position.set(0, 3.12, 0);
+            g.add(panto);
+            sapsanPantographs[i] = { group: panto, swing: 0, vel: 0 };
+          }
+          g.visible = false; scene.add(g); sapsanSections.push(g);
+        }
+      })();
+
+      const sapsanState = {
+        active: false, timer: 180, t: 0.015, dir: 1, speed: 0.069, pause: 0, returned: false, currentKmh: 0
+      };
+      function spawnSapsan() {
+        sapsanState.active = true; sapsanState.t = 0.015; sapsanState.dir = 1;
+        sapsanState.pause = 0; sapsanState.returned = false; sapsanState.currentKmh = 345;
+        sapsanSections.forEach(s => { s.visible = true; });
+        showToast('🚄 Ивент: на линию вышел Сапсан (345 км/ч)! Южное → Кременчуг → Южное');
+      }
+      function despawnSapsan() {
+        if (playerState.trainMode === 'surf' && playerState.surfTrainType === 'sapsan') {
+          playerGroup.position.set(225, 0.12, 390);
+          playerGroup.visible = true;
+          playerState.trainMode = null; playerState.surfTrainType = 'regular'; playerState.trainOnRoof = false;
+          showToast('🚄 Сапсан прибыл в Южное и ушёл в депо.');
+        }
+        sapsanState.active = false; sapsanState.timer = 180; sapsanState.currentKmh = 0;
+        sapsanSections.forEach(s => { s.visible = false; });
+      }
+      function updateSapsan(dt) {
+        if (!isStarted) return;
+        const hudEl = document.getElementById('hud-sapsan');
+        if (!sapsanState.active) {
+          sapsanState.timer = Math.max(0, sapsanState.timer - dt);
+          const m = Math.floor(sapsanState.timer / 60), s = Math.floor(sapsanState.timer % 60);
+          hudEl.textContent = `🚄 Сапсан через: ${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+          if (sapsanState.timer <= 0) spawnSapsan();
+          return;
+        }
+        hudEl.textContent = '🚄 Сапсан на линии! (345 км/ч • Южное ↔ Кременчуг)';
+        if (sapsanState.pause > 0) { sapsanState.pause -= dt; sapsanState.currentKmh = 0; }
+        else {
+          sapsanState.t += sapsanState.dir * dt * sapsanState.speed;
+          sapsanState.currentKmh = 345;
+          if (sapsanState.t >= 0.985) { sapsanState.t = 0.985; sapsanState.dir = -1; sapsanState.pause = 3.0; sapsanState.returned = true; }
+          else if (sapsanState.returned && sapsanState.t <= 0.015) { despawnSapsan(); return; }
+        }
+        sapsanSections.forEach((sec, idx) => {
+          const wt = Math.max(0.004, Math.min(0.996, sapsanState.t - sapsanState.dir * idx * 0.015));
+          const wp = railCurve.getPoint(wt);
+          const wpn = railCurve.getPoint(Math.min(0.997, Math.max(0.003, wt + sapsanState.dir * 0.01)));
+          sec.position.set(wp.x, getSurfaceY(wp.x, wp.z, wp.y) + 0.35, wp.z);
+          sec.lookAt(wpn.x, getSurfaceY(wpn.x, wpn.z, wpn.y) + 0.35, wpn.z);
+        });
+        Object.values(sapsanPantographs).forEach(p => {
+          p.vel += -p.swing * 18 * dt; p.vel *= 0.92; p.swing += p.vel * dt; p.group.rotation.z = p.swing;
+        });
+      }
+
+      function updateTrain(dt) {
+        if (trainState.pause > 0) trainState.pause -= dt;
+        else if (playerState.driverMode !== 'train') {
+          trainState.t += trainState.dir * dt * trainState.speed;
+          if (trainState.t >= 0.985) { trainState.t = 0.985; trainState.dir = -1; trainState.pause = 5.0; }
+          if (trainState.t <= 0.015) { trainState.t = 0.015; trainState.dir = 1;  trainState.pause = 5.0; }
+        }
+        trainSections.forEach((sec, idx) => {
+          const wt = Math.max(0.004, Math.min(0.996, trainState.t - trainState.dir * idx * 0.015));
+          const wp = railCurve.getPoint(wt);
+          const wpn = railCurve.getPoint(Math.min(0.997, Math.max(0.003, wt + trainState.dir * 0.01)));
+          sec.position.set(wp.x, getSurfaceY(wp.x, wp.z, wp.y) + 0.35, wp.z);
+          sec.lookAt(wpn.x, getSurfaceY(wpn.x, wpn.z, wpn.y) + 0.35, wpn.z);
+        });
+        Object.values(trainPantographs).forEach(p => {
+          p.vel += -p.swing * 18 * dt; p.vel *= 0.92; p.swing += p.vel * dt; p.group.rotation.z = p.swing;
+        });
+      }
+
+      // =========================================================================
+      // 6. Детализированные автобусы и метро
+      // =========================================================================
+      const BUS_ROUTES = [
+        { id: 1, name: 'Автобус 1 (Автосалон ↔ Ферма)', color: 0xef4444, mapColor: '#ef4444', maxKmh: 100, reward: 2000, pts: [
+          new THREE.Vector3(-72, 0.15, 270), new THREE.Vector3(-135, 0.15, 235), new THREE.Vector3(-195, 0.15, 165),
+          new THREE.Vector3(-215, 0.15, 75), new THREE.Vector3(-230, 0.15, -25), new THREE.Vector3(-182, 0.15, -68)
+        ]},
+        { id: 2, name: 'Автобус 2 (Южное ↔ Каменск)', color: 0x3b82f6, mapColor: '#3b82f6', maxKmh: 100, reward: 5000, pts: [
+          new THREE.Vector3(225, 0.15, 390), new THREE.Vector3(155, 0.15, 225), new THREE.Vector3(0, 0.75, ROAD_BRIDGE_Z),
+          new THREE.Vector3(-135, 0.15, 235), new THREE.Vector3(-195, 0.15, 165), new THREE.Vector3(-230, 0.15, -25),
+          new THREE.Vector3(-225, 0.15, -210), new THREE.Vector3(-240, 0.15, -390)
+        ]},
+        { id: 3, name: 'Автобус 3 (Южное ↔ Богатый ↔ Центр)', color: 0x22c55e, mapColor: '#22c55e', maxKmh: 100, reward: 2500, pts: [
+          new THREE.Vector3(225, 0.15, 390), new THREE.Vector3(165, 0.15, 385), new THREE.Vector3(0, 0.75, RICH_BRIDGE_Z),
+          new THREE.Vector3(-145, 0.15, 375), new THREE.Vector3(-145, 0.15, 260), new THREE.Vector3(-195, 0.15, 165),
+          new THREE.Vector3(-215, 0.15, 75)
+        ]}
+      ];
+
+      // ТОЛЬКО ЭТА ФУНКЦИЯ ОБНОВЛЕНА: детализированный автобус
+      function createBusMesh(color, numLabel) {
+        const g = new THREE.Group();
+        const hex = '#' + color.toString(16).padStart(6, '0');
+
+        const c = document.createElement('canvas'); c.width = 512; c.height = 192;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, 512, 192);
+        ctx.fillStyle = hex; ctx.fillRect(0, 108, 512, 84);
+        ctx.fillRect(0, 0, 512, 20);
+        ctx.fillStyle = '#0f172a'; ctx.fillRect(10, 26, 492, 74);
+        ctx.fillStyle = '#334155';
+        for (let x = 90; x < 460; x += 78) ctx.fillRect(x, 26, 7, 74);
+        [36, 268].forEach(dx => {
+          ctx.fillStyle = '#1e293b'; ctx.fillRect(dx, 28, 44, 152);
+          ctx.fillStyle = '#94a3b8'; ctx.fillRect(dx + 21, 28, 2, 152);
+        });
+        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 26px sans-serif';
+        ctx.fillText(String(numLabel), 460, 155);
+        const sideTex = new THREE.CanvasTexture(c);
+
+        const sideMat = new THREE.MeshStandardMaterial({ map: sideTex, roughness: 0.35, metalness: 0.15 });
+        const roofMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 });
+        const baseMat = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.15 });
+
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(2.85, 2.75, 8.2),
+          [sideMat, sideMat, roofMat, baseMat, baseMat, baseMat]
+        );
+        body.position.y = 1.78; g.add(body);
+
+        const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(2.65, 1.35, 0.12), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+        frontGlass.position.set(0, 2.22, 4.12); g.add(frontGlass);
+        const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.95, 0.12), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+        rearGlass.position.set(0, 2.32, -4.12); g.add(rearGlass);
+        const ledBoard = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.32, 0.14), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+        ledBoard.position.set(0, 2.98, 4.11); g.add(ledBoard);
+
+        const bumperMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+        const fBump = new THREE.Mesh(new THREE.BoxGeometry(2.92, 0.42, 0.24), bumperMat);
+        fBump.position.set(0, 0.62, 4.16); g.add(fBump);
+        const rBump = new THREE.Mesh(new THREE.BoxGeometry(2.92, 0.42, 0.24), bumperMat);
+        rBump.position.set(0, 0.62, -4.16); g.add(rBump);
+        [-1.56, 1.56].forEach(mx => {
+          const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.48, 0.26), bumperMat);
+          mirror.position.set(mx, 2.35, 3.85); g.add(mirror);
+        });
+
+        const ac = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.36, 2.1), new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }));
+        ac.position.set(0, 3.3, -0.4); g.add(ac);
+        const hatch = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.14, 0.95), new THREE.MeshLambertMaterial({ color: 0x64748b }));
+        hatch.position.set(0, 3.22, 2.0); g.add(hatch);
+
+        const tireGeo = new THREE.CylinderGeometry(0.56, 0.56, 0.42, 14);
+        tireGeo.rotateZ(Math.PI / 2);
+        const rimGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.45, 10);
+        rimGeo.rotateZ(Math.PI / 2);
+        const wheelMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+        const rimMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.7, roughness: 0.3 });
+        [[-1.42, 0.56, -2.5], [1.42, 0.56, -2.5], [-1.42, 0.56, 2.5], [1.42, 0.56, 2.5]].forEach(([x, y, z]) => {
+          const w = new THREE.Mesh(tireGeo, wheelMat); w.position.set(x, y, z); g.add(w);
+          const r = new THREE.Mesh(rimGeo, rimMat); r.position.set(x, y, z); g.add(r);
+        });
+
+        [-0.95, 0.95].forEach(hx => {
+          const hl = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.24, 0.14), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+          hl.position.set(hx, 0.96, 4.12); g.add(hl);
+          const tl = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.24, 0.14), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+          tl.position.set(hx, 0.96, -4.12); g.add(tl);
+        });
+        scene.add(g);
+        return g;
+      }
+
+      const buses = BUS_ROUTES.map(r => {
+        const curve = new THREE.CatmullRomCurve3(r.pts);
+        const length = Math.max(1, curve.getLength());
+        const samples = curve.getPoints(120);
+        const g = createBusMesh(r.color, r.id);
+        return {
+          id: r.id, name: r.name, color: r.color, mapColor: r.mapColor, maxKmh: r.maxKmh, reward: r.reward,
+          curve, length, samples, mesh: g, t: 0.02, dir: 1, speed: r.maxKmh / 3.6, pause: 0
+        };
+      });
+      const playerShiftBusMesh = createBusMesh(0xfacc15, 'S');
+      playerShiftBusMesh.visible = false;
+      const playerShiftBus = { t: 0.01, dir: 1, pause: 0, visitedMid: false };
+
+      const metroTrains = METRO_LINES.map(line => {
+        const curve = new THREE.CatmullRomCurve3(line.pts);
+        const samples = curve.getPoints(140);
+        // ТОЛЬКО ЭТА ФУНКЦИЯ ОБНОВЛЕНА: детализированный поезд метро на карте
+        const makeTrain = () => {
+          const g = new THREE.Group();
+          const hex = '#' + line.color.toString(16).padStart(6, '0');
+          const c = document.createElement('canvas'); c.width = 256; c.height = 96;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, 256, 96);
+          ctx.fillStyle = hex; ctx.fillRect(0, 58, 256, 38);
+          ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 52, 256, 6);
+          for (let i = 0; i < 4; i++) {
+            ctx.fillStyle = '#bae6fd'; ctx.fillRect(16 + i * 58, 20, 42, 26);
+          }
+          const sideTex = new THREE.CanvasTexture(c);
+          const sideMat = new THREE.MeshStandardMaterial({ map: sideTex, metalness: 0.35, roughness: 0.35 });
+          const roofMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.4, roughness: 0.45 });
+          const endMat = new THREE.MeshStandardMaterial({ color: line.color, metalness: 0.35, roughness: 0.35 });
+
+          const body = new THREE.Mesh(
+            new THREE.BoxGeometry(2.95, 2.45, 9.6),
+            [sideMat, sideMat, roofMat, roofMat, endMat, endMat]
+          );
+          body.position.y = 1.35; g.add(body);
+          const ac = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.24, 3.2), new THREE.MeshLambertMaterial({ color: 0x64748b }));
+          ac.position.set(0, 2.68, 0); g.add(ac);
+          [1, -1].forEach(end => {
+            const z = end * 4.82;
+            const win = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.9, 0.12), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+            win.position.set(0, 1.75, z); g.add(win);
+            const hl = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.22, 0.14), new THREE.MeshBasicMaterial({ color: end === 1 ? 0xfef08a : 0xef4444 }));
+            hl.position.set(0, 0.85, z); g.add(hl);
+          });
+          scene.add(g); return g;
+        };
+        return {
+          id: line.id, name: line.name, mapColor: line.mapColor, reward: line.reward,
+          stations: line.stations, curve, samples,
+          meshA: makeTrain(), tA: 0.02, dirA: 1, pauseA: 5.0, visitedA: new Set()
+        };
+      });
+
+      function updateBuses(dt) {
+        buses.forEach(b => {
+          const stepT = (b.speed * dt) / b.length;
+          if (b.pause > 0) b.pause -= dt;
+          else {
+            b.t += b.dir * stepT;
+            if (b.t >= 0.99) { b.t = 0.99; b.dir = -1; b.pause = 3.0; }
+            if (b.t <= 0.01) { b.t = 0.01; b.dir = 1;  b.pause = 3.0; }
+          }
+          const p = b.curve.getPoint(b.t);
+          const pn = b.curve.getPoint(Math.min(0.995, Math.max(0.005, b.t + b.dir * 0.015)));
+          b.mesh.position.set(p.x, getSurfaceY(p.x, p.z, p.y), p.z);
+          b.mesh.lookAt(pn.x, getSurfaceY(pn.x, pn.z, pn.y), pn.z);
+        });
+        if (playerState.driverMode === 'bus' && playerState.driverBus) {
+          const b = playerState.driverBus;
+          playerShiftBusMesh.visible = true;
+          const thr = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
+          if (playerShiftBus.pause > 0) playerShiftBus.pause -= dt;
+          else {
+            const curSpd = Math.max(0, 12 + thr * 18);
+            playerShiftBus.t += playerShiftBus.dir * ((curSpd * dt) / b.length);
+            if (playerShiftBus.t >= 0.99) {
+              playerShiftBus.t = 0.985; playerShiftBus.dir = -1; playerShiftBus.pause = 2.0;
+              playerShiftBus.visitedMid = true; showToast('Разворот на конечной автобуса! Везите обратно.');
+            }
+            if (playerShiftBus.t <= 0.01 && playerShiftBus.visitedMid) {
+              playerShiftBus.t = 0.015; playerShiftBus.dir = 1; playerShiftBus.pause = 2.0;
+              playerShiftBus.visitedMid = false;
+              playerState.money += b.reward; updateHudStats();
+              showToast(`🎉 Рейс автобуса завершён! +${b.reward} НВ`);
+            }
+          }
+          const p = b.curve.getPoint(playerShiftBus.t);
+          const pn = b.curve.getPoint(Math.min(0.995, Math.max(0.005, playerShiftBus.t + playerShiftBus.dir * 0.015)));
+          playerShiftBusMesh.position.set(p.x, getSurfaceY(p.x, p.z, p.y) + 0.08, p.z);
+          playerShiftBusMesh.lookAt(pn.x, getSurfaceY(pn.x, pn.z, pn.y) + 0.08, pn.z);
+        } else playerShiftBusMesh.visible = false;
+      }
+
+      function updateMetro(dt) {
+        metroTrains.forEach(line => {
+          const driving = playerState.driverMode === 'metro' && playerState.driverMetroLine === line;
+          if (line.pauseA > 0) line.pauseA -= dt;
+          else if (driving) {
+            const thr = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
+            line.tA += line.dirA * dt * (0.012 + Math.max(0, thr) * 0.032);
+            if (line.tA >= 0.99) { line.tA = 0.982; line.dirA = -1; line.pauseA = 5.0; playerState.metroLeg = 'to_start'; showToast('Разворот на конечной!'); }
+            if (line.tA <= 0.01) {
+              line.tA = 0.018; line.dirA = 1; line.pauseA = 5.0;
+              if (playerState.metroLeg === 'to_start') {
+                playerState.money += line.reward; updateHudStats();
+                showToast(`🎉 Рейс метро завершён! +${line.reward} НВ`);
+                playerState.metroLeg = 'to_end';
+              }
+            }
+          } else {
+            line.tA += line.dirA * dt * 0.03;
+            if (line.tA >= 0.99) { line.tA = 0.99; line.dirA = -1; line.pauseA = 5.0; }
+            if (line.tA <= 0.01) { line.tA = 0.01; line.dirA = 1;  line.pauseA = 5.0; }
+          }
+          const pA = line.curve.getPoint(line.tA);
+          const pnA = line.curve.getPoint(Math.min(0.995, Math.max(0.005, line.tA + line.dirA * 0.015)));
+          line.meshA.position.set(pA.x, pA.y, pA.z);
+          line.meshA.lookAt(pnA.x, pnA.y, pnA.z);
+        });
+      }
+
+      // =========================================================================
+      // 7. Детализированные люди (голова, волосы, глаза, руки, ноги, обувь) — БЕЗ ПОЛИЦИИ
+      // =========================================================================
+      function createHumanoid(shirtColor, pantsColor) {
+        const g = new THREE.Group();
+        const skinMat = new THREE.MeshLambertMaterial({ color: 0xf1c27d });
+        const hairMat = new THREE.MeshLambertMaterial({ color: 0x3f2e21 });
+        const shirtMat = new THREE.MeshLambertMaterial({ color: shirtColor });
+        const pantsMat = new THREE.MeshLambertMaterial({ color: pantsColor });
+        const shoeMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.85, 0.36), shirtMat);
+        torso.position.y = 1.28; g.add(torso);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.46), skinMat);
+        head.position.y = 1.96; g.add(head);
+        const hair = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.5), hairMat);
+        hair.position.y = 2.18; g.add(hair);
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+        const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.05), eyeMat); eyeL.position.set(-0.1, 1.98, 0.23); g.add(eyeL);
+        const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.05), eyeMat); eyeR.position.set(0.1, 1.98, 0.23); g.add(eyeR);
+
+        const armL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.72, 0.2), shirtMat);
+        armL.position.set(-0.46, 1.32, 0); g.add(armL);
+        const armR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.72, 0.2), shirtMat);
+        armR.position.set(0.46, 1.32, 0); g.add(armR);
+
+        const legL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.76, 0.26), pantsMat);
+        legL.position.set(-0.18, 0.52, 0); g.add(legL);
+        const legR = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.76, 0.26), pantsMat);
+        legR.position.set(0.18, 0.52, 0); g.add(legR);
+
+        const shoeL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.38), shoeMat);
+        shoeL.position.set(-0.18, 0.07, 0.05); g.add(shoeL);
+        const shoeR = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.38), shoeMat);
+        shoeR.position.set(0.18, 0.07, 0.05); g.add(shoeR);
+
+        g.userData = { armL, armR, legL, legR, head, hair, eyeL, eyeR };
+        return g;
+      }
+
+      const npcs = [];
+      SETTLEMENTS.forEach(st => {
+        for (let i = 0; i < 3; i++) {
+          const shirt = Math.random() > 0.5 ? 0xf59e0b : 0x10b981;
+          const m = createHumanoid(shirt, 0x334155);
+          const bx = st.x + (Math.random() - 0.5) * 32, bz = st.z + (Math.random() - 0.5) * 32;
+          m.position.set(bx, 0.1, bz); scene.add(m);
+          npcs.push({ mesh: m, baseX: bx, baseZ: bz, angle: Math.random() * Math.PI * 2 });
+        }
+      });
+
+      function updateNpcs(dt) {
+        const t = performance.now() * 0.006;
+        npcs.forEach((n, idx) => {
+          n.angle += dt * 0.4;
+          n.mesh.position.x = n.baseX + Math.cos(n.angle) * 6;
+          n.mesh.position.z = n.baseZ + Math.sin(n.angle) * 6;
+          const sw = Math.sin(t + idx) * 0.4;
+          n.mesh.userData.legL.rotation.x = sw;
+          n.mesh.userData.legR.rotation.x = -sw;
+          n.mesh.userData.armL.rotation.x = -sw;
+          n.mesh.userData.armR.rotation.x = sw;
+        });
+      }
+
+      // Игрок
+      const playerGroup = createHumanoid(0x38bdf8, 0x1e293b);
+      playerGroup.position.set(520, 0.12, -240);
+      scene.add(playerGroup);
+
+      const cars = [];
+      function spawnCar(spec, x, z) {
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.9, 4.3), new THREE.MeshLambertMaterial({ color: spec.color }));
+        body.position.y = 0.7; g.add(body);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.65, 2.2), new THREE.MeshLambertMaterial({ color: 0x0f172a }));
+        roof.position.set(0, 1.4, -0.2); g.add(roof);
+        g.position.set(x, 0.15, z); scene.add(g);
+        const car = { mesh: g, name: spec.name, maxKmh: spec.maxKmh, speed: 0, hp: 100 };
+        cars.push(car); return car;
+      }
+
+      const playerState = {
+        camYaw: Math.PI, firstPerson: false, paused: false,
+        inCar: null, trainMode: null, surfTrainType: 'regular', surfWagonIdx: 0, trainOnRoof: false, surfSlipTimer: 0,
+        busMode: null, activeBus: null, busOnRoof: false, inApartment: null, inMetroStation: null,
+        metroPhase: 'platform', metroWaitTimer: 0, metroRideTimer: 0, metroTargetStation: null,
+        metroLineId: 'metro_red', metroDirection: 'to_south', metroLookYaw: 0,
+        isSwimming: false, hp: 100, pies: 1, money: 1000, purchasedCars: 0,
+        activeJob: null, jobStep: 0, hasDiploma: false,
+        driverMode: null, driverBus: null, driverMetroLine: null, metroLeg: 'to_end', trainLeg: 'to_end',
+        climbY: 0, roofH: null, leftHand: false, rightHand: false, lastHand: null,
+        fallAnimTimer: 0, fallDead: false, fallVelX: 0, fallVelZ: 0
+      };
+
+      function triggerFall(damage, vx, vz, reason) {
+        playerState.hp = Math.max(0, playerState.hp - damage);
+        playerState.fallAnimTimer = damage >= 100 || playerState.hp <= 0 ? 2.4 : 1.1;
+        playerState.fallDead = playerState.hp <= 0;
+        playerState.fallVelX = vx || 0;
+        playerState.fallVelZ = vz || 0;
+        updateHudStats();
+        if (playerState.fallDead) {
+          showToast(`💀 ${reason || 'Вы разбились!'} Возрождение...`);
+        } else if (damage > 0) {
+          showToast(`💥 ${reason || 'Больно упали!'} -${Math.round(damage)} HP`);
+        }
+      }
+
+      function respawnPlayer() {
+        playerState.hp = 100;
+        playerState.fallDead = false;
+        playerState.fallAnimTimer = 0;
+        playerState.trainMode = null;
+        playerState.busMode = null;
+        playerState.activeBus = null;
+        playerState.trainOnRoof = false;
+        playerState.busOnRoof = false;
+        playerState.roofH = null;
+        playerState.climbY = 0;
+        playerState.inCar = null;
+        playerGroup.rotation.set(0, 0, 0);
+        playerGroup.position.set(520, 0.12, -240);
+        playerGroup.visible = true;
+        updateHudStats();
+        showToast('🏥 Вы очнулись в Кременчуге (HP 100%).');
+      }
+
+      function getOwnedApartmentsCount() {
+        return APARTMENTS.filter(a => a.owned).length;
+      }
+
+      function getIncomePerMin() {
+        return BUSINESSES.reduce((sum, b) => sum + (b.owned ? b.income : 0), 0);
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.style.display = 'block';
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3500);
+      }
+
+      function updateHudStats() {
+        const ownedApts = getOwnedApartmentsCount();
+        document.getElementById('hud-money').textContent = `${playerState.money} НВ`;
+        document.getElementById('hud-income').textContent = `💼 Доход бизнесов: +${getIncomePerMin()} НВ / мин`;
+        document.getElementById('hud-hands').textContent =
+          `${playerState.leftHand ? '✊' : '✋'} ЛКМ: ${playerState.leftHand ? 'хват' : 'свободно'} • ${playerState.rightHand ? '✊' : '🤚'} ПКМ: ${playerState.rightHand ? 'хват' : 'свободно'}`;
+        document.getElementById('hud-owned').textContent = `🏠 Квартиры: ${ownedApts}/${APARTMENTS.length} • 🚗 Авто: ${playerState.purchasedCars}/${ownedApts}`;
+        document.getElementById('hp-val').textContent = Math.max(0, Math.round(playerState.hp));
+        document.getElementById('hp-bar').style.width = `${Math.max(0, Math.min(100, playerState.hp))}%`;
+        document.getElementById('pie-count').textContent = playerState.pies;
+        document.getElementById('hud-swim').style.display = playerState.isSwimming ? 'block' : 'none';
+        const jobEl = document.getElementById('hud-job');
+        if (playerState.activeJob) {
+          const st = playerState.activeJob.steps[playerState.jobStep];
+          jobEl.textContent = `🛠 ${st.label}`; jobEl.style.display = 'block';
+          jobTargetBeacon.position.set(st.x, 7, st.z); jobTargetBeacon.visible = true;
+        } else { jobEl.style.display = 'none'; jobTargetBeacon.visible = false; }
+      }
+
+      let isStarted = false;
+      setInterval(() => {
+        const inc = getIncomePerMin();
+        if (inc > 0 && isStarted && !playerState.paused) {
+          playerState.money += inc; updateHudStats();
+          showToast(`💼 Доход с бизнесов: +${inc} НВ`);
+        }
+      }, 60000);
+
+      // =========================================================================
+      // 8. Управление, зацеп без F, пантографы, руфинг (roofH) и PeerJS
+      // =========================================================================
+      const keys = {};
+      let isDragging = false, lastMouseX = 0;
+
+      function findNearestTrainSection(pos) {
+        let best = null, minD = 9.0;
+        trainSections.forEach((sec, idx) => {
+          const d = sec.position.distanceTo(pos);
+          if (d < minD) { minD = d; best = { type: 'regular', idx, sec }; }
+        });
+        if (sapsanState.active) {
+          sapsanSections.forEach((sec, idx) => {
+            const d = sec.position.distanceTo(pos);
+            if (d < minD) { minD = d; best = { type: 'sapsan', idx, sec }; }
+          });
+        }
+        return best;
+      }
+
+      function shakeCurrentPantograph() {
+        const pMap = playerState.surfTrainType === 'sapsan' ? sapsanPantographs : trainPantographs;
+        const pObj = pMap[playerState.surfWagonIdx];
+        if (!pObj) return false;
+        pObj.vel = (Math.random() > 0.5 ? 1 : -1) * 4.2;
+        const wp = new THREE.Vector3(); pObj.group.getWorldPosition(wp); wp.y += 1.35;
+        emitSparks(wp);
+        showToast('⚡ Пантограф шатается — искры!');
+        return true;
+      }
+
+      function tryClimbOrGrab(hand) {
+        if (!isStarted || playerState.paused || playerState.inCar || playerState.inApartment || playerState.inMetroStation) return;
+        if (hand === 'left') playerState.leftHand = true; else playerState.rightHand = true;
+
+        // Если на крыше поезда — шатаем пантограф
+        if (playerState.trainMode === 'surf' && playerState.trainOnRoof) {
+          shakeCurrentPantograph(); updateHudStats(); return;
+        }
+        // Зацеп БЕЗ F за автобус
+        if (!playerState.trainMode && !playerState.busMode) {
+          const nearBus = buses.find(b => b.mesh.position.distanceTo(playerGroup.position) < 9.0);
+          if (nearBus) {
+            playerState.busMode = 'surf';
+            playerState.activeBus = nearBus;
+            playerState.busOnRoof = false;
+            playerGroup.visible = true;
+            showToast(`🧗 Зацеп за ${nearBus.name}! G — крыша, F — спрыгнуть`);
+            updateHudStats(); return;
+          }
+        }
+        // Зацеп БЕЗ F за поезд
+        if (!playerState.trainMode && !playerState.busMode) {
+          const near = findNearestTrainSection(playerGroup.position);
+          if (near) {
+            playerState.trainMode = 'surf';
+            playerState.surfTrainType = near.type;
+            playerState.surfWagonIdx = near.idx;
+            playerState.trainOnRoof = false;
+            playerState.surfSlipTimer = 0;
+            showToast(`🧗 Зацеп (${near.type === 'sapsan' ? 'САПСАН' : 'Вагон ' + (near.idx === 0 ? 'Локомотив' : near.idx)})! G — крыша, P — переход`);
+            updateHudStats(); return;
+          }
+        }
+        // Руфинг зданий с фиксацией на roofH
+        const b = getBuildingAt(playerGroup.position, 2.8);
+        if (b && playerState.lastHand !== hand && playerState.roofH === null) {
+          playerState.climbY = Math.min(b.h + 0.05, playerState.climbY + 2.8);
+          playerState.lastHand = hand;
+          if (playerState.climbY >= b.h - 0.5) {
+            playerState.roofH = b.h;
+            playerState.climbY = b.h;
+            playerGroup.position.x = Math.max(b.minX + 0.5, Math.min(b.maxX - 0.5, playerGroup.position.x));
+            playerGroup.position.z = Math.max(b.minZ + 0.5, Math.min(b.maxZ - 0.5, playerGroup.position.z));
+            showToast(`🏙 Вы забрались на крышу! (${Math.round(b.h)} м)`);
+          }
+        }
+        updateHudStats();
+      }
+
+      window.addEventListener('mousedown', e => {
+        if (e.target.closest('button, input, .modal-box')) return;
+        isDragging = true; lastMouseX = e.clientX;
+        if (e.button === 0) tryClimbOrGrab('left');
+        if (e.button === 2) tryClimbOrGrab('right');
+      });
+      window.addEventListener('mouseup', e => {
+        isDragging = false;
+        if (e.button === 0) playerState.leftHand = false;
+        if (e.button === 2) playerState.rightHand = false;
+        updateHudStats();
+      });
+      window.addEventListener('contextmenu', e => e.preventDefault());
+      window.addEventListener('mousemove', e => {
+        if (!isDragging || !isStarted || playerState.paused) return;
+        const dx = e.clientX - lastMouseX;
+        playerState.camYaw -= dx * 0.006;
+        if (playerState.inMetroStation) playerState.metroLookYaw -= dx * 0.005;
+        lastMouseX = e.clientX;
+      });
+
+      function closeModals() {
+        ['shop-modal','dealer-modal','repair-modal','route-modal','fullmap-modal','mp-modal','pause-modal'].forEach(id => {
+          const el = document.getElementById(id); if (el) el.style.display = 'none';
+        });
+        playerState.paused = false;
+      }
+      window.closeModals = closeModals;
+
+      document.getElementById('btn-open-map').onclick = () => { document.getElementById('fullmap-modal').style.display = 'flex'; };
+      document.getElementById('btn-open-mp').onclick = () => { document.getElementById('mp-modal').style.display = 'flex'; };
+      document.getElementById('btn-close-map').onclick = closeModals;
+      document.getElementById('btn-resume').onclick = closeModals;
+      document.getElementById('btn-buy-pie').onclick = () => {
+        if (playerState.money < 50) { showToast('Нужно 50 НВ!'); return; }
+        playerState.money -= 50; playerState.pies += 1; updateHudStats();
+        showToast('Вы купили вокзальный пирожок!');
+      };
+      document.getElementById('btn-buy-coffee').onclick = () => {
+        if (playerState.money < 35) { showToast('Нужно 35 НВ!'); return; }
+        playerState.money -= 35; playerState.hp = Math.min(100, playerState.hp + 25); updateHudStats();
+        showToast('Кофе выпит! +25% HP');
+      };
+      document.getElementById('btn-buy-medkit').onclick = () => {
+        if (playerState.money < 150) { showToast('Нужно 150 НВ!'); return; }
+        playerState.money -= 150; playerState.hp = 100; updateHudStats();
+        showToast('Аптечка использована! HP 100%');
+      };
+      document.getElementById('btn-buy-energy').onclick = () => {
+        if (playerState.money < 90) { showToast('Нужно 90 НВ!'); return; }
+        playerState.money -= 90; playerState.pies += 1; playerState.hp = Math.min(100, playerState.hp + 15); updateHudStats();
+        showToast('Энергетик выпит! +1 пирожок и +15% HP');
+      };
+
+      // Рабочий PeerJS для GitHub Pages (HTTPS + STUN-серверы Google)
+      const PEER_CONFIG = {
+        debug: 1,
+        config: {
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' }
+          ]
+        }
+      };
+      let peer = null, conn = null;
+      const remotePlayerMesh = createHumanoid(0xf43f5e, 0x0f172a);
+      remotePlayerMesh.visible = false; scene.add(remotePlayerMesh);
+      function bindConn(c) {
+        conn = c; remotePlayerMesh.visible = true;
+        c.on('open', () => {
+          document.getElementById('mp-status').textContent = 'подключено ✓';
+          showToast('🌐 Друг подключился!');
+        });
+        c.on('data', d => {
+          if (d && typeof d.x === 'number') {
+            remotePlayerMesh.position.set(d.x, d.y || 0.12, d.z);
+            remotePlayerMesh.rotation.y = d.yaw || 0;
+          }
+        });
+        c.on('close', () => {
+          remotePlayerMesh.visible = false;
+          document.getElementById('mp-status').textContent = 'друг отключился';
+        });
+        c.on('error', () => {
+          document.getElementById('mp-status').textContent = 'ошибка соединения';
+        });
+      }
+      document.getElementById('btn-copy-id').onclick = () => {
+        const idText = document.getElementById('mp-my-id').textContent;
+        if (!idText || idText === 'не создан') { showToast('Сначала создайте комнату'); return; }
+        const ta = document.createElement('textarea');
+        ta.value = idText; document.body.appendChild(ta); ta.select();
+        document.execCommand('copy'); document.body.removeChild(ta);
+        showToast('ID скопирован: ' + idText);
+      };
+      document.getElementById('btn-create-room').onclick = () => {
+        try {
+          if (typeof Peer === 'undefined') { showToast('PeerJS недоступен'); return; }
+          if (peer) peer.destroy();
+          const id = 'nv-' + Math.floor(10000 + Math.random() * 90000);
+          document.getElementById('mp-status').textContent = 'подключение к серверу...';
+          peer = new Peer(id, PEER_CONFIG);
+          peer.on('open', myId => {
+            document.getElementById('mp-my-id').textContent = myId;
+            document.getElementById('mp-status').textContent = 'ожидание друга';
+          });
+          peer.on('connection', bindConn);
+          peer.on('error', err => {
+            document.getElementById('mp-status').textContent = 'ошибка: ' + (err.type || 'сети');
+          });
+        } catch (e) { document.getElementById('mp-status').textContent = 'оффлайн'; }
+      };
+      document.getElementById('btn-join-room').onclick = () => {
+        try {
+          const target = document.getElementById('mp-join-id').value.trim();
+          if (!target) { showToast('Введите ID друга!'); return; }
+          if (typeof Peer === 'undefined') { showToast('PeerJS недоступен'); return; }
+          document.getElementById('mp-status').textContent = 'подключение...';
+          const go = () => bindConn(peer.connect(target, { reliable: true }));
+          if (!peer || peer.destroyed) {
+            peer = new Peer(PEER_CONFIG);
+            peer.on('open', go);
+            peer.on('error', err => {
+              document.getElementById('mp-status').textContent = 'ошибка: ' + (err.type || 'не найден ID');
+            });
+          } else if (peer.open) go();
+          else peer.on('open', go);
+        } catch (e) { document.getElementById('mp-status').textContent = 'оффлайн'; }
+      };
+
+      function openBusDepotModal() {
+        document.getElementById('route-modal-title').textContent = 'Автобусное депо';
+        document.getElementById('route-modal-info').textContent = 'Выберите маршрут:';
+        const list = document.getElementById('route-modal-list'); list.innerHTML = '';
+        buses.forEach(b => {
+          const row = document.createElement('div'); row.className = 'shop-item';
+          row.innerHTML = `<div><div style="font-weight:700">${b.name}</div><div style="font-size:0.8rem;color:#94a3b8">Награда: ${b.reward} НВ</div></div>`;
+          const btn = document.createElement('button'); btn.className = 'btn-buy'; btn.textContent = 'Выехать';
+          btn.onclick = () => {
+            closeModals(); playerState.driverMode = 'bus'; playerState.driverBus = b;
+            playerShiftBus.t = 0.01; playerShiftBus.dir = 1; playerShiftBus.pause = 3.0; playerShiftBus.visitedMid = false;
+            playerShiftBusMesh.visible = true; playerGroup.visible = false;
+            document.getElementById('hud-bottom-right').style.display = 'block';
+            showToast(`Вы выехали на маршрут: ${b.name}`);
+          };
+          row.appendChild(btn); list.appendChild(row);
+        });
+        document.getElementById('route-modal').style.display = 'flex';
+      }
+
+      function openMetroDepotModal() {
+        if (!playerState.hasDiploma) {
+          showToast('🎓 Чтобы работать машинистом метро, сначала закончите Университет!');
+          return;
+        }
+        document.getElementById('route-modal-title').textContent = 'Депо метро';
+        document.getElementById('route-modal-info').textContent = 'Выберите ветку:';
+        const list = document.getElementById('route-modal-list'); list.innerHTML = '';
+        metroTrains.forEach(line => {
+          const row = document.createElement('div'); row.className = 'shop-item';
+          row.innerHTML = `<div><div style="font-weight:700">${line.name}</div><div style="font-size:0.8rem;color:#94a3b8">Награда: ${line.reward} НВ</div></div>`;
+          const btn = document.createElement('button'); btn.className = 'btn-buy'; btn.textContent = 'Выехать';
+          btn.onclick = () => {
+            closeModals(); playerState.driverMode = 'metro'; playerState.driverMetroLine = line;
+            playerState.metroLeg = 'to_end'; line.tA = 0.01; line.dirA = 1; line.pauseA = 2.0;
+            playerGroup.visible = false;
+            document.getElementById('hud-bottom-right').style.display = 'block';
+            showToast(`Вы выехали на ветку: ${line.name}`);
+          };
+          row.appendChild(btn); list.appendChild(row);
+        });
+        document.getElementById('route-modal').style.display = 'flex';
+      }
+
+      function openDealer() {
+        const ownedApts = getOwnedApartmentsCount();
+        document.getElementById('dealer-info').textContent =
+          `Ваши квартиры/дачи: ${ownedApts}/${APARTMENTS.length} • Куплено авто: ${playerState.purchasedCars}/${ownedApts}`;
+        const list = document.getElementById('dealer-list');
+        list.innerHTML = '';
+        DEALER_CATALOG.forEach(spec => {
+          const row = document.createElement('div');
+          row.className = 'shop-item';
+          row.innerHTML = `<div><div style="font-weight:700">${spec.name}</div><div style="font-size:0.8rem;color:#94a3b8">${spec.desc}</div></div>`;
+          const btn = document.createElement('button');
+          btn.className = 'btn-buy';
+          btn.textContent = `${spec.price} НВ`;
+          btn.onclick = () => {
+            if (playerState.purchasedCars >= ownedApts) {
+              showToast('Сначала купите квартиру или дачу для гаража!');
+              return;
+            }
+            if (playerState.money < spec.price) {
+              showToast(`Нужно ${spec.price} НВ!`);
+              return;
+            }
+            playerState.money -= spec.price;
+            playerState.purchasedCars += 1;
+            const spawnOffset = (playerState.purchasedCars % 4) * 5;
+            spawnCar(spec, DEALER_SPOT.x + 12 + spawnOffset, DEALER_SPOT.z + 6);
+            updateHudStats();
+            closeModals();
+            showToast(`🚗 Куплен автомобиль: ${spec.name}!`);
+          };
+          row.appendChild(btn);
+          list.appendChild(row);
+        });
+        document.getElementById('dealer-modal').style.display = 'flex';
+      }
+
+      function openRepairModal(rep) {
+        document.getElementById('repair-title').textContent = rep.name;
+        document.getElementById('repair-info').textContent = `Стоимость ремонта одной машины: ${rep.price} НВ`;
+        const list = document.getElementById('repair-list');
+        list.innerHTML = '';
+        if (cars.length === 0) {
+          list.innerHTML = '<div style="color:#94a3b8;font-size:0.9rem;">У вас пока нет личных автомобилей.</div>';
+        } else {
+          cars.forEach((car, idx) => {
+            const row = document.createElement('div');
+            row.className = 'shop-item';
+            row.innerHTML = `<div><div style="font-weight:700">${car.name} #${idx + 1}</div><div style="font-size:0.8rem;color:#94a3b8">Прочность: ${Math.round(car.hp)}%</div></div>`;
+            const btn = document.createElement('button');
+            btn.className = 'btn-buy';
+            btn.textContent = car.hp >= 100 ? 'Цела' : `${rep.price} НВ`;
+            btn.disabled = car.hp >= 100;
+            btn.onclick = () => {
+              if (playerState.money < rep.price) {
+                showToast(`Нужно ${rep.price} НВ!`);
+                return;
+              }
+              playerState.money -= rep.price;
+              car.hp = 100;
+              updateHudStats();
+              openRepairModal(rep);
+              showToast(`🔧 ${car.name} полностью отремонтирована!`);
+            };
+            row.appendChild(btn);
+            list.appendChild(row);
+          });
+        }
+        document.getElementById('repair-modal').style.display = 'flex';
+      }
+
+      function exitTrain(safe = false) {
+        const secs = playerState.surfTrainType === 'sapsan' ? sapsanSections : trainSections;
+        const ref = secs[playerState.surfWagonIdx] || secs[0];
+        const isSapsan = playerState.surfTrainType === 'sapsan';
+        const curSpeed = isSapsan ? sapsanState.currentKmh : (trainState.pause > 0 ? 0 : 120);
+        const off = new THREE.Vector3(3.8, 0, 0).applyEuler(ref.rotation);
+        const fwd = new THREE.Vector3(0, 0, 1).applyEuler(ref.rotation);
+        playerGroup.position.set(ref.position.x + off.x, 0.12, ref.position.z + off.z);
+        playerGroup.visible = true;
+        playerState.trainMode = null;
+        playerState.trainOnRoof = false;
+        playerState.leftHand = false;
+        playerState.rightHand = false;
+        if (safe) {
+          showToast('🧗 Вы аккуратно слезли с поезда без урона.');
+          return;
+        }
+        const dmg = curSpeed >= 220 ? 100 : (curSpeed >= 80 ? 35 : (curSpeed > 5 ? 15 : 0));
+        if (dmg > 0) {
+          triggerFall(dmg, fwd.x * 7, fwd.z * 7, dmg >= 100 ? 'Вы спрыгнули с Сапсана на огромной скорости!' : 'Вы спрыгнули с поезда на ходу!');
+        } else {
+          showToast('Вы сошли с поезда.');
+        }
+      }
+
+      function handleCKey() {
+        if (playerState.inApartment || playerState.inMetroStation) return;
+        if (playerState.trainMode === 'surf') {
+          exitTrain(true);
+          return;
+        }
+        if (playerState.busMode === 'surf' && playerState.activeBus) {
+          const ref = playerState.activeBus.mesh;
+          const off = new THREE.Vector3(3.4, 0, 0).applyEuler(ref.rotation);
+          playerGroup.position.set(ref.position.x + off.x, 0.12, ref.position.z + off.z);
+          playerGroup.visible = true;
+          playerState.busMode = null;
+          playerState.activeBus = null;
+          playerState.busOnRoof = false;
+          playerState.leftHand = false;
+          playerState.rightHand = false;
+          showToast('🧗 Вы аккуратно слезли с автобуса без урона.');
+          return;
+        }
+        if (playerState.roofH !== null || playerState.climbY > 0.5) {
+          playerState.roofH = null;
+          playerState.climbY = 0;
+          playerState.leftHand = false;
+          playerState.rightHand = false;
+          showToast('🧗 Вы аккуратно спустились с крыши без урона.');
+        }
+      }
+
+      function handleFKey() {
+        if (playerState.inApartment) return;
+        if (playerState.inMetroStation) {
+          const st = playerState.inMetroStation;
+          playerState.inMetroStation = null; playerGroup.visible = true;
+          playerGroup.position.set(st.x + 6, 0.12, st.z + 4); return;
+        }
+        if (playerState.driverMode) {
+          const backPos = playerState.driverMode === 'train'
+            ? { x: 230, z: 362 }
+            : (playerState.driverMode === 'metro' ? { x: METRO_DEPOT_SPOT.x + 8, z: METRO_DEPOT_SPOT.z } : { x: BUS_DEPOT_SPOT.x + 8, z: BUS_DEPOT_SPOT.z });
+          playerState.driverMode = null; playerState.driverBus = null; playerState.driverMetroLine = null;
+          playerShiftBusMesh.visible = false; playerGroup.visible = true;
+          playerGroup.position.set(backPos.x, 0.12, backPos.z);
+          document.getElementById('hud-bottom-right').style.display = 'none';
+          showToast('Смена завершена.'); return;
+        }
+        if (playerState.trainMode) { exitTrain(false); return; }
+        if (playerState.busMode) {
+          const ref = playerState.activeBus.mesh;
+          const busSpd = playerState.activeBus.speed || 0;
+          const off = new THREE.Vector3(3.4, 0, 0).applyEuler(ref.rotation);
+          const fwd = new THREE.Vector3(0, 0, 1).applyEuler(ref.rotation);
+          playerGroup.position.set(ref.position.x + off.x, 0.12, ref.position.z + off.z);
+          playerGroup.visible = true;
+          playerState.busMode = null;
+          playerState.activeBus = null;
+          playerState.busOnRoof = false;
+          const dmg = busSpd > 22 ? 35 : (busSpd > 4 ? 18 : 0);
+          if (dmg > 0) triggerFall(dmg, fwd.x * 5, fwd.z * 5, 'Вы спрыгнули с автобуса на ходу!');
+          return;
+        }
+        if (playerState.roofH !== null || playerState.climbY > 1.5) {
+          const h = playerState.roofH !== null ? playerState.roofH : playerState.climbY;
+          playerState.roofH = null;
+          playerState.climbY = 0;
+          playerState.leftHand = false;
+          playerState.rightHand = false;
+          const dmg = h >= 18 ? 100 : (h >= 8 ? 45 : 18);
+          triggerFall(dmg, 0, 0, h >= 18 ? 'Вы спрыгнули с огромной высоты и разбились!' : 'Вы спрыгнули с крыши!');
+          return;
+        }
+        if (playerState.inCar) {
+          const c = playerState.inCar;
+          playerGroup.position.set(c.mesh.position.x + 2.5, 0.12, c.mesh.position.z);
+          playerGroup.visible = true; playerState.inCar = null;
+          document.getElementById('hud-bottom-right').style.display = 'none'; return;
+        }
+        const nearCar = cars.find(c => c.mesh.position.distanceTo(playerGroup.position) < 5);
+        if (nearCar) {
+          playerState.inCar = nearCar; playerGroup.visible = false;
+          document.getElementById('hud-bottom-right').style.display = 'block';
+        }
+      }
+
+      function handleEKey() {
+        if (playerState.inApartment) {
+          const doorZ = playerState.inApartment.luxury ? 5.1 : 4.2;
+          if (Math.hypot(playerGroup.position.x, playerGroup.position.z - doorZ) < 2.5) {
+            const apt = playerState.inApartment;
+            playerState.inApartment = null; playerGroup.position.set(apt.exitX, 0.12, apt.exitZ);
+          }
+          return;
+        }
+        if (playerState.inMetroStation) {
+          if (playerState.metroPhase === 'platform' && playerState.metroWaitTimer <= 0) {
+            if (playerState.money < 25) { showToast('Нужно 25 НВ!'); return; }
+            playerState.money -= 25; updateHudStats();
+            const line = METRO_LINES.find(l => l.id === playerState.metroLineId) || METRO_LINES[0];
+            const nextKey = line.stations[(line.stations.indexOf(playerState.inMetroStation.key) + 1) % line.stations.length];
+            playerState.metroPhase = 'riding'; playerState.metroRideTimer = 4.0; playerState.metroTargetStation = nextKey;
+            showToast(`Билет метро оплачен (-25 НВ) → «${METRO_STATIONS[nextKey].name}»`);
+          }
+          return;
+        }
+        if (playerState.trainMode === 'cabin') { exitTrain(); return; }
+        if (playerState.busMode === 'cabin') { handleFKey(); return; }
+
+        const pos = playerState.inCar ? playerState.inCar.mesh.position : playerGroup.position;
+        const biz = BUSINESSES.find(b => Math.hypot(pos.x - b.x, pos.z - b.z) < 9);
+        if (biz) {
+          if (biz.owned) showToast(`${biz.name} (+${biz.income} НВ/мин)`);
+          else if (playerState.money < biz.price) showToast(`Нужно ${biz.price} НВ!`);
+          else { playerState.money -= biz.price; biz.owned = true; updateHudStats(); showToast(`Куплен ${biz.name}!`); }
+          return;
+        }
+        if (!playerState.inCar && findNearestTrainSection(pos)) {
+          if (playerState.money < 50) { showToast('Нужно 50 НВ для салона! (ЛКМ/ПКМ — зацеп)'); return; }
+          playerState.money -= 50; updateHudStats();
+          const near = findNearestTrainSection(pos);
+          playerState.trainMode = 'cabin'; playerState.surfTrainType = near.type; playerState.surfWagonIdx = near.idx;
+          playerGroup.visible = false; showToast('Билет на поезд оплачен (-50 НВ). E — выйти.'); return;
+        }
+        const nearBus = buses.find(b => b.mesh.position.distanceTo(pos) < 9);
+        if (!playerState.inCar && nearBus) {
+          if (playerState.money < 25) { showToast('Нужно 25 НВ для автобуса!'); return; }
+          playerState.money -= 25; updateHudStats();
+          playerState.busMode = 'cabin'; playerState.activeBus = nearBus; playerGroup.visible = false;
+          showToast(`Билет автобуса оплачен (-25 НВ): ${nearBus.name}`); return;
+        }
+        if (playerState.activeJob) {
+          const st = playerState.activeJob.steps[playerState.jobStep];
+          if (Math.hypot(pos.x - st.x, pos.z - st.z) < 8) {
+            playerState.jobStep += 1;
+            if (playerState.jobStep >= playerState.activeJob.steps.length) {
+              playerState.money += playerState.activeJob.reward;
+              showToast(`Работа завершена! +${playerState.activeJob.reward} НВ`);
+              playerState.activeJob = null; playerState.jobStep = 0;
+            }
+            updateHudStats(); return;
+          }
+        }
+        if (Math.hypot(pos.x - DEALER_SPOT.x, pos.z - DEALER_SPOT.z) < 10) { openDealer(); return; }
+        if (!playerState.inCar && Math.hypot(pos.x - UNIVERSITY_SPOT.x, pos.z - UNIVERSITY_SPOT.z) < 10) {
+          if (playerState.hasDiploma) showToast('Диплом уже получен!');
+          else if (playerState.money < UNIVERSITY_SPOT.tuition) showToast(`Нужно ${UNIVERSITY_SPOT.tuition} НВ!`);
+          else { playerState.money -= UNIVERSITY_SPOT.tuition; playerState.hasDiploma = true; updateHudStats(); showToast('🎓 Диплом получен!'); }
+          return;
+        }
+        if (Math.hypot(pos.x - BUS_DEPOT_SPOT.x, pos.z - BUS_DEPOT_SPOT.z) < 10) { openBusDepotModal(); return; }
+        if (Math.hypot(pos.x - METRO_DEPOT_SPOT.x, pos.z - METRO_DEPOT_SPOT.z) < 10) {
+          if (!playerState.hasDiploma) { showToast('🎓 Нужен диплом Университета для работы в метро!'); return; }
+          openMetroDepotModal(); return;
+        }
+        if (!playerState.inCar) {
+          const stEntry = Object.entries(METRO_STATIONS).find(([, st]) => Math.hypot(pos.x - st.x, pos.z - st.z) < 10);
+          if (stEntry) {
+            const [key, st] = stEntry;
+            playerState.inMetroStation = { key, ...st }; playerState.metroPhase = 'platform'; playerState.metroWaitTimer = 2.0;
+            playerGroup.visible = false; showToast(`Станция метро «${st.name}»`); return;
+          }
+        }
+        const shop = SHOPS.find(s => Math.hypot(pos.x - s.x, pos.z - s.z) < 8);
+        if (shop) { document.getElementById('shop-title').textContent = shop.name; document.getElementById('shop-modal').style.display = 'flex'; return; }
+        const rep = REPAIR_SPOTS.find(r => Math.hypot(pos.x - r.x, pos.z - r.z) < 9);
+        if (rep) { openRepairModal(rep); return; }
+        const apt = APARTMENTS.find(a => Math.hypot(pos.x - a.x, pos.z - a.z) < 8);
+        if (apt) {
+          if (!apt.owned) {
+            if (playerState.money < apt.price) { showToast(`Нужно ${apt.price} НВ!`); return; }
+            playerState.money -= apt.price; apt.owned = true; updateHudStats(); showToast(`Куплена ${apt.name}!`);
+          } else if (!playerState.inCar) {
+            playerState.inApartment = apt; playerGroup.position.set(0, 0, apt.luxury ? 4.4 : 3.6);
+          }
+          return;
+        }
+        const job = JOBS.find(j => Math.hypot(pos.x - j.x, pos.z - j.z) < 8);
+        if (job) {
+          if (job.requiresDiploma && !playerState.hasDiploma) { showToast('Нужен диплом Университета!'); return; }
+          if (job.id === 'job_train_driver') {
+            playerState.driverMode = 'train';
+            playerState.trainLeg = 'to_end';
+            trainState.t = 0.02;
+            trainState.dir = 1;
+            trainState.pause = 0;
+            playerGroup.visible = false;
+            document.getElementById('hud-bottom-right').style.display = 'block';
+            showToast('🚆 Вы сели в локомотив! W/S — скорость. Проедьте Южное → Кременчуг → Южное для оплаты!');
+            return;
+          }
+          playerState.activeJob = job; playerState.jobStep = 0; updateHudStats();
+          showToast(`Работа: ${job.name}`); return;
+        }
+      }
+
+      window.addEventListener('keydown', e => {
+        keys[e.code] = true;
+        if (!isStarted) return;
+        if (e.code === 'Escape') {
+          const anyModal = ['shop-modal','dealer-modal','repair-modal','route-modal','fullmap-modal','mp-modal']
+            .some(id => document.getElementById(id).style.display === 'flex');
+          if (anyModal) closeModals();
+          else {
+            playerState.paused = !playerState.paused;
+            document.getElementById('pause-modal').style.display = playerState.paused ? 'flex' : 'none';
+          }
+          return;
+        }
+        if (playerState.paused) return;
+        if (e.code === 'KeyE') handleEKey();
+        if (e.code === 'KeyF') handleFKey();
+        if (e.code === 'KeyC') handleCKey();
+        if (e.code === 'KeyV') {
+          playerState.firstPerson = !playerState.firstPerson;
+          showToast(playerState.firstPerson ? '📷 Вид от 1-го лица' : '📷 Вид от 3-го лица');
+        }
+        if (e.code === 'KeyG' && playerState.trainMode === 'surf') {
+          playerState.trainOnRoof = !playerState.trainOnRoof;
+          showToast(playerState.trainOnRoof ? 'Вы забрались на крышу поезда!' : 'Вы спустились с крыши на сцепку.');
+        }
+        if (e.code === 'KeyG' && playerState.busMode === 'surf') {
+          playerState.busOnRoof = !playerState.busOnRoof;
+          showToast(playerState.busOnRoof ? 'Вы забрались на крышу автобуса!' : 'Вы спустились с крыши автобуса на подножку.');
+        }
+        if (e.code === 'KeyP' && playerState.trainMode === 'surf') {
+          const secs = playerState.surfTrainType === 'sapsan' ? sapsanSections : trainSections;
+          const curIdx = Math.max(0, Math.min(secs.length - 1, playerState.surfWagonIdx));
+          const cur = secs[curIdx];
+          const camDir = new THREE.Vector3(Math.sin(playerState.camYaw), 0, Math.cos(playerState.camYaw));
+          const trainDir = new THREE.Vector3(0, 0, 1).applyEuler(cur.rotation).setY(0).normalize();
+          const forward = camDir.dot(trainDir) >= 0;
+          const nextIdx = forward ? Math.max(0, curIdx - 1) : Math.min(secs.length - 1, curIdx + 1);
+          if (nextIdx !== curIdx) {
+            playerState.surfWagonIdx = nextIdx;
+            const label = nextIdx === 0 ? 'Локомотив' : `Вагон ${nextIdx}`;
+            const place = playerState.trainOnRoof ? ' (крыша)' : '';
+            showToast(`Переход: ${label}${place}`);
+          }
+        }
+        if (e.code === 'KeyH') {
+          if (playerState.pies <= 0) {
+            showToast('У вас нет пирожков! Купите в магазине.');
+          } else if (playerState.hp >= 100) {
+            showToast('HP уже 100%!');
+          } else {
+            playerState.pies -= 1;
+            playerState.hp = Math.min(100, playerState.hp + 40);
+            updateHudStats();
+            showToast('🥟 Вы съели пирожок (+40 HP)');
+          }
+        }
+        if (e.code === 'KeyM') {
+          const m = document.getElementById('fullmap-modal');
+          m.style.display = m.style.display === 'flex' ? 'none' : 'flex';
+        }
+      });
+      window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+      // =========================================================================
+      // 9. Карта (БЕЗ ПОЛИЦИИ)
+      // =========================================================================
+      const minimapCanvas = document.getElementById('minimap');
+      const fullmapCanvas = document.getElementById('fullmap');
+      function worldToMap(x, z, w, h) {
+        return { x: ((x - WORLD_MIN_X) / (WORLD_MAX_X - WORLD_MIN_X)) * w, y: ((z + WORLD_HALF_Z) / (WORLD_HALF_Z * 2)) * h };
+      }
+      function draw2DMap(targetCanvas, showLabels) {
+        const ctx = targetCanvas.getContext('2d');
+        const w = targetCanvas.width, h = targetCanvas.height;
+        ctx.fillStyle = '#1e3a2f'; ctx.fillRect(0, 0, w, h);
+        const r1 = worldToMap(-RIVER_WIDTH / 2, -WORLD_HALF_Z, w, h);
+        const r2 = worldToMap(RIVER_WIDTH / 2, WORLD_HALF_Z, w, h);
+        ctx.fillStyle = '#0284c7'; ctx.fillRect(r1.x, 0, r2.x - r1.x, h);
+        ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = showLabels ? 4 : 2.2;
+        ctx.beginPath(); roadSamples.forEach((p, i) => { const mp = worldToMap(p.x, p.z, w, h); if (i === 0) ctx.moveTo(mp.x, mp.y); else ctx.lineTo(mp.x, mp.y); }); ctx.stroke();
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = showLabels ? 3 : 1.8;
+        ctx.beginPath(); railSamples.forEach((p, i) => { const mp = worldToMap(p.x, p.z, w, h); if (i === 0) ctx.moveTo(mp.x, mp.y); else ctx.lineTo(mp.x, mp.y); }); ctx.stroke();
+        metroTrains.forEach(line => {
+          ctx.strokeStyle = line.mapColor; ctx.lineWidth = showLabels ? 4 : 2.5;
+          ctx.beginPath(); line.samples.forEach((p, i) => { const mp = worldToMap(p.x, p.z, w, h); if (i === 0) ctx.moveTo(mp.x, mp.y); else ctx.lineTo(mp.x, mp.y); }); ctx.stroke();
+        });
+        const dot = (x, z, col, rad) => { const mp = worldToMap(x, z, w, h); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(mp.x, mp.y, rad, 0, Math.PI * 2); ctx.fill(); };
+        BUSINESSES.forEach(b => dot(b.x, b.z, '#f97316', showLabels ? 5 : 3));
+        SHOPS.forEach(s => dot(s.x, s.z, '#34d399', showLabels ? 4 : 2.3));
+        JOBS.forEach(j => dot(j.x, j.z, '#fbbf24', showLabels ? 4 : 2.3));
+        APARTMENTS.forEach(a => dot(a.x, a.z, '#a855f7', showLabels ? 4.5 : 2.5));
+        REPAIR_SPOTS.forEach(r => dot(r.x, r.z, '#06b6d4', showLabels ? 4 : 2.3));
+        Object.values(METRO_STATIONS).forEach(st => dot(st.x, st.z, '#e11d48', showLabels ? 4 : 2.3));
+        dot(DEALER_SPOT.x, DEALER_SPOT.z, '#3b82f6', showLabels ? 5 : 3);
+        dot(UNIVERSITY_SPOT.x, UNIVERSITY_SPOT.z, '#6366f1', showLabels ? 5 : 3);
+        buses.forEach(b => dot(b.mesh.position.x, b.mesh.position.z, b.mapColor, 3.2));
+        cars.forEach(c => dot(c.mesh.position.x, c.mesh.position.z, '#ef4444', 3));
+        dot(trainSections[0].position.x, trainSections[0].position.z, '#facc15', 4.5);
+        if (sapsanState.active) dot(sapsanSections[0].position.x, sapsanSections[0].position.z, '#f43f5e', 5.2);
+        const pPos = playerState.inCar ? playerState.inCar.mesh.position : playerGroup.position;
+        dot(pPos.x, pPos.z, '#ffffff', showLabels ? 5 : 3.5);
+        if (showLabels) {
+          ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 11px sans-serif';
+          SETTLEMENTS.forEach(st => { const mp = worldToMap(st.x, st.z, w, h); ctx.fillText(st.name, mp.x + 6, mp.y + 3); });
+        }
+      }
+
+      // =========================================================================
+      // 10. День/ночь (реальное свечение окон) и обновление игрока
+      // =========================================================================
+      let dayTimer = 0;
+      const daySky = new THREE.Color(0x87ceeb), duskSky = new THREE.Color(0xf97316), nightSky = new THREE.Color(0x0b1220), curSky = new THREE.Color(0x87ceeb);
+      function updateDayNight(dt) {
+        dayTimer = (dayTimer + dt) % 1440;
+        const sunAngle = (dayTimer / 1440) * Math.PI * 2;
+        const elev = Math.sin(sunAngle);
+        const dayF = THREE.MathUtils.smoothstep(elev, -0.25, 0.35);
+        const twF = Math.max(0, 1 - Math.abs(elev) / 0.28);
+        curSky.copy(nightSky).lerp(daySky, dayF).lerp(duskSky, twF * 0.45);
+        scene.background.copy(curSky); scene.fog.color.copy(curSky);
+        sunLight.intensity = THREE.MathUtils.lerp(0.14, 1.05, dayF);
+        hemiLight.intensity = THREE.MathUtils.lerp(0.24, 0.9, dayF);
+        sunLight.position.set(Math.cos(sunAngle) * 220, elev * 220 + 30, 120);
+        const windowGlow = THREE.MathUtils.clamp((0.25 - elev) * 2.2, 0, 1.1);
+        for (let i = 0; i < buildingNightMaterials.length; i++) buildingNightMaterials[i].emissiveIntensity = windowGlow;
+        streetLampBulbMat.color.setHex(windowGlow > 0.25 ? 0xfef08a : 0x64748b);
+        const hrs = Math.floor((dayTimer / 1440) * 24 + 6) % 24;
+        const mins = Math.floor(((dayTimer / 1440) * 24 * 60) % 60);
+        const phase = twF > 0.55 ? (sunAngle < Math.PI ? '🌅 Рассвет' : '🌇 Закат') : (elev >= -0.05 ? '☀️ День' : '🌙 Ночь');
+        document.getElementById('hud-time').textContent = `${phase} • ${String(hrs).padStart(2,'0')}:${String(mins).padStart(2,'0')}`;
+      }
+
+      function updateJobArrow(pos) {
+        const arrowHud = document.getElementById('hud-job-arrow');
+        if (!playerState.activeJob || playerState.inApartment) {
+          jobArrowGroup.visible = false; arrowHud.style.display = 'none'; return;
+        }
+        const st = playerState.activeJob.steps[playerState.jobStep];
+        const dx = st.x - pos.x, dz = st.z - pos.z;
+        jobArrowGroup.visible = true;
+        jobArrowGroup.position.set(pos.x, pos.y + 3.4, pos.z);
+        jobArrowGroup.rotation.set(0, Math.atan2(dx, dz), 0);
+        arrowHud.textContent = `🧭 До цели: ${Math.round(Math.hypot(dx, dz))} м`;
+        arrowHud.style.display = 'block';
+      }
+
+      function setFirstPersonHeadHidden(hidden) {
+        const u = playerGroup.userData;
+        if (!u) return;
+        if (u.head) u.head.visible = !hidden;
+        if (u.hair) u.hair.visible = !hidden;
+        if (u.eyeL) u.eyeL.visible = !hidden;
+        if (u.eyeR) u.eyeR.visible = !hidden;
+      }
+
+      function updatePlayerAndCar(dt) {
+        const promptEl = document.getElementById('prompt');
+        const hideHead = playerState.firstPerson && !playerState.inCar && !playerState.inApartment && !playerState.inMetroStation;
+        setFirstPersonHeadHidden(hideHead);
+
+        if (playerState.fallAnimTimer > 0) {
+          playerState.fallAnimTimer = Math.max(0, playerState.fallAnimTimer - dt);
+          playerGroup.position.x += playerState.fallVelX * dt;
+          playerGroup.position.z += playerState.fallVelZ * dt;
+          playerState.fallVelX *= 0.92;
+          playerState.fallVelZ *= 0.92;
+          playerGroup.rotation.x = Math.PI / 2;
+          playerGroup.rotation.z += dt * (playerState.fallDead ? 1.5 : 8.5);
+          if (playerState.fallAnimTimer <= 0) {
+            if (playerState.fallDead) respawnPlayer();
+            else {
+              playerGroup.rotation.x = 0;
+              playerGroup.rotation.z = 0;
+            }
+          }
+          camera.position.set(
+            playerGroup.position.x - Math.sin(playerState.camYaw) * 10,
+            playerGroup.position.y + 4.8,
+            playerGroup.position.z - Math.cos(playerState.camYaw) * 10
+          );
+          camera.lookAt(playerGroup.position.x, playerGroup.position.y + 0.5, playerGroup.position.z);
+          return;
+        }
+        if (playerState.driverMode === 'train') {
+          const thr = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
+          const spd = Math.max(0, 0.014 + thr * 0.025);
+          trainState.t += trainState.dir * dt * spd;
+          if (trainState.t >= 0.985) { trainState.t = 0.98; trainState.dir = -1; playerState.trainLeg = 'to_start'; showToast('Разворот в Кременчуге! Везите поезд обратно.'); }
+          if (trainState.t <= 0.015 && playerState.trainLeg === 'to_start') {
+            trainState.t = 0.02; trainState.dir = 1; playerState.trainLeg = 'to_end';
+            playerState.money += 10000; updateHudStats();
+            showToast('🎉 Рейс машиниста завершён! +10000 НВ');
+          }
+          const loco = trainSections[0];
+          camera.position.copy(loco.position).add(new THREE.Vector3(0, 3.2, 0));
+          camera.lookAt(camera.position.clone().add(new THREE.Vector3(0, 0, 1).applyEuler(loco.rotation).multiplyScalar(18)));
+          document.getElementById('speed-val').innerHTML = `${Math.round(spd * 5000)} <span style="font-size:0.9rem;font-weight:600;color:#94a3b8">км/ч</span>`;
+          document.getElementById('car-hp-val').textContent = 'Машинист поезда';
+          promptEl.textContent = '🚆 W/S — скорость • [F] Завершить смену машиниста'; promptEl.style.display = 'block'; return;
+        }
+        if (playerState.driverMode === 'bus' && playerState.driverBus) {
+          const b = playerState.driverBus;
+          const thr = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
+          const curSpd = playerShiftBus.pause > 0 ? 0 : Math.max(0, 12 + thr * 18);
+          camera.position.copy(playerShiftBusMesh.position).add(new THREE.Vector3(0, 5.2, -12.5).applyEuler(playerShiftBusMesh.rotation));
+          camera.lookAt(playerShiftBusMesh.position.x, playerShiftBusMesh.position.y + 1.8, playerShiftBusMesh.position.z);
+          document.getElementById('speed-val').innerHTML = `${Math.round(curSpd * 3.6)} <span style="font-size:0.9rem;font-weight:600;color:#94a3b8">км/ч</span>`;
+          document.getElementById('car-hp-val').textContent = playerShiftBus.visitedMid ? 'Обратно на начальную' : 'Едем к конечной';
+          promptEl.textContent = `🚌 ${b.name} • W/S — скорость • [F] Завершить смену`;
+          promptEl.style.display = 'block';
+          return;
+        }
+        if (playerState.driverMode === 'metro' && playerState.driverMetroLine) {
+          const line = playerState.driverMetroLine;
+          const thr = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
+          const curSpd = line.pauseA > 0 ? 0 : (0.012 + Math.max(0, thr) * 0.032) * 3200;
+          camera.position.copy(line.meshA.position).add(new THREE.Vector3(0, 4.4, -12).applyEuler(line.meshA.rotation));
+          camera.lookAt(line.meshA.position.x, line.meshA.position.y + 1.6, line.meshA.position.z);
+          document.getElementById('speed-val').innerHTML = `${Math.round(curSpd)} <span style="font-size:0.9rem;font-weight:600;color:#94a3b8">км/ч</span>`;
+          document.getElementById('car-hp-val').textContent = playerState.metroLeg === 'to_start' ? 'Обратно на начальную' : 'Едем к конечной';
+          promptEl.textContent = `🚇 ${line.name} • W/S — скорость • [F] Завершить смену`;
+          promptEl.style.display = 'block';
+          return;
+        }
+        if (playerState.inMetroStation) {
+          jobArrowGroup.visible = false;
+          if (playerState.metroPhase === 'platform') {
+            playerState.metroWaitTimer = Math.max(0, playerState.metroWaitTimer - dt);
+            camera.position.set(0, 2.5, 10);
+            camera.lookAt(Math.sin(playerState.metroLookYaw) * 24, 2.1, 10 - Math.cos(playerState.metroLookYaw) * 24);
+            promptEl.textContent = playerState.metroWaitTimer > 0 ? `🚇 Поезд через ${playerState.metroWaitTimer.toFixed(1)}с • [F] Выйти` : `🚇 [E] Сесть в метро (-25 НВ) • [F] Выйти`;
+          } else {
+            playerState.metroRideTimer = Math.max(0, playerState.metroRideTimer - dt);
+            camera.position.set(5.8, 2.5, 4); camera.lookAt(5.8, 2.1, -20);
+            if (playerState.metroRideTimer <= 0) {
+              const stKey = playerState.metroTargetStation;
+              playerState.inMetroStation = { key: stKey, ...METRO_STATIONS[stKey] };
+              playerState.metroPhase = 'platform'; playerState.metroWaitTimer = 2.0;
+              showToast(`Прибыли на «${METRO_STATIONS[stKey].name}»!`);
+            }
+          }
+          promptEl.style.display = 'block'; return;
+        }
+        if (playerState.trainMode) {
+          const secs = playerState.surfTrainType === 'sapsan' ? sapsanSections : trainSections;
+          const ref = secs[playerState.surfWagonIdx] || secs[0];
+          const isSapsan = playerState.surfTrainType === 'sapsan';
+          const curSpeed = isSapsan ? sapsanState.currentKmh : (trainState.pause > 0 ? 0 : 120);
+          if (playerState.trainMode === 'cabin') {
+            camera.position.copy(ref.position).add(new THREE.Vector3(0, 2.1, 0));
+            camera.lookAt(camera.position.clone().add(new THREE.Vector3(0, 0, 1).applyEuler(ref.rotation).multiplyScalar(14)));
+            promptEl.textContent = '[E] Выйти из поезда';
+          } else {
+            const yOff = playerState.trainOnRoof ? 3.2 : 1.0;
+            const zOff = playerState.trainOnRoof ? 0 : -4.2;
+            playerGroup.position.copy(ref.position).add(new THREE.Vector3(0, yOff, zOff).applyEuler(ref.rotation));
+            playerGroup.rotation.copy(ref.rotation);
+            playerGroup.userData.armL.rotation.x = -2.4;
+            playerGroup.userData.armR.rotation.x = -2.4;
+            if (!playerState.leftHand && !playerState.rightHand && curSpeed > 150) {
+              playerState.surfSlipTimer += dt;
+              if (playerState.surfSlipTimer > 2.2) { exitTrain(); showToast('⚠️ Вас сорвало с поезда на высокой скорости!'); return; }
+            } else playerState.surfSlipTimer = 0;
+            if (playerState.firstPerson) {
+              camera.position.set(playerGroup.position.x, playerGroup.position.y + 1.9, playerGroup.position.z);
+              camera.lookAt(camera.position.x + Math.sin(playerState.camYaw) * 14, camera.position.y - 0.1, camera.position.z + Math.cos(playerState.camYaw) * 14);
+            } else {
+              camera.position.set(playerGroup.position.x - Math.sin(playerState.camYaw) * 11, playerGroup.position.y + 4.5, playerGroup.position.z - Math.cos(playerState.camYaw) * 11);
+              camera.lookAt(playerGroup.position.x, playerGroup.position.y + 1.4, playerGroup.position.z);
+            }
+            promptEl.textContent = `${isSapsan ? '🚄 САПСАН' : '🚆 Поезд'} • ${playerState.surfWagonIdx === 0 ? 'Локомотив' : 'Вагон ' + playerState.surfWagonIdx}\n[G] Крыша • [P] Переход • [R/ЛКМ/ПКМ] Пантограф • [F] Спрыгнуть (урон) • [C] Слезть (без урона)`;
+          }
+          promptEl.style.display = 'block'; return;
+        }
+        if (playerState.busMode && playerState.activeBus) {
+          const bm = playerState.activeBus.mesh;
+          if (playerState.busMode === 'cabin') {
+            camera.position.copy(bm.position).add(new THREE.Vector3(0, 2.2, 0));
+            camera.lookAt(camera.position.clone().add(new THREE.Vector3(0, 0, 1).applyEuler(bm.rotation).multiplyScalar(14)));
+            promptEl.textContent = '[E] Выйти из автобуса';
+          } else {
+            const yOff = playerState.busOnRoof ? 3.25 : 1.05;
+            const zOff = playerState.busOnRoof ? 0 : -4.4;
+            playerGroup.position.copy(bm.position).add(new THREE.Vector3(0, yOff, zOff).applyEuler(bm.rotation));
+            playerGroup.rotation.copy(bm.rotation);
+            playerGroup.userData.armL.rotation.x = -2.4;
+            playerGroup.userData.armR.rotation.x = -2.4;
+            if (playerState.firstPerson) {
+              camera.position.set(playerGroup.position.x, playerGroup.position.y + 1.9, playerGroup.position.z);
+              camera.lookAt(camera.position.x + Math.sin(playerState.camYaw) * 14, camera.position.y - 0.1, camera.position.z + Math.cos(playerState.camYaw) * 14);
+            } else {
+              camera.position.set(playerGroup.position.x - Math.sin(playerState.camYaw) * 10, playerGroup.position.y + 4.2, playerGroup.position.z - Math.cos(playerState.camYaw) * 10);
+              camera.lookAt(playerGroup.position.x, playerGroup.position.y + 1.4, playerGroup.position.z);
+            }
+            promptEl.textContent = `🚌 ${playerState.activeBus.name} • [G] Крыша • [F] Спрыгнуть (урон) • [C] Слезть (без урона) • [E] В салон`;
+          }
+          promptEl.style.display = 'block'; return;
+        }
+
+        const fwd = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
+        const turn = (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
+
+        if (playerState.inCar) {
+          const c = playerState.inCar;
+          const maxSpd = c.maxKmh / 3.6;
+          if (c.hp > 0) {
+            if (fwd !== 0) c.speed += fwd * 28 * dt; else c.speed *= 0.96;
+            c.speed = Math.max(-maxSpd * 0.4, Math.min(maxSpd, c.speed));
+            if (Math.abs(c.speed) > 0.5) c.mesh.rotation.y += turn * 2.1 * dt * (c.speed > 0 ? 1 : -1);
+          } else c.speed = 0;
+          c.mesh.position.x += Math.sin(c.mesh.rotation.y) * c.speed * dt;
+          c.mesh.position.z += Math.cos(c.mesh.rotation.y) * c.speed * dt;
+          c.mesh.position.y = getSurfaceY(c.mesh.position.x, c.mesh.position.z, 0.15);
+          if (resolveCollisions(c.mesh.position, 2.2, 0) && Math.abs(c.speed) > 6) {
+            c.hp = Math.max(0, c.hp - Math.abs(c.speed) * 0.55); c.speed *= -0.25;
+          }
+          document.getElementById('speed-val').innerHTML = `${Math.round(Math.abs(c.speed) * 3.6)} <span style="font-size:0.9rem;font-weight:600;color:#94a3b8">км/ч</span>`;
+          document.getElementById('car-hp-val').textContent = `Прочность: ${Math.round(c.hp)}%`;
+          camera.position.lerp(c.mesh.position.clone().add(new THREE.Vector3(0, 4.5, -10.5).applyEuler(c.mesh.rotation)), 0.14);
+          camera.lookAt(c.mesh.position.x, c.mesh.position.y + 1.2, c.mesh.position.z);
+        } else {
+          const moveSpeed = playerState.isSwimming ? 7 : 12;
+          if (fwd !== 0 || turn !== 0) {
+            const sin = Math.sin(playerState.camYaw), cos = Math.cos(playerState.camYaw);
+            playerGroup.position.x += (sin * fwd + cos * turn) * moveSpeed * dt;
+            playerGroup.position.z += (cos * fwd - sin * turn) * moveSpeed * dt;
+            playerGroup.rotation.y = Math.atan2(sin * fwd + cos * turn, cos * fwd - sin * turn);
+            const sw = Math.sin(performance.now() * 0.012) * 0.55;
+            playerGroup.userData.legL.rotation.x = sw; playerGroup.userData.legR.rotation.x = -sw;
+            playerGroup.userData.armL.rotation.x = -sw; playerGroup.userData.armR.rotation.x = sw;
+          } else {
+            playerGroup.userData.legL.rotation.x = 0; playerGroup.userData.legR.rotation.x = 0;
+            playerGroup.userData.armL.rotation.x = playerState.leftHand ? -2.4 : 0;
+            playerGroup.userData.armR.rotation.x = playerState.rightHand ? -2.4 : 0;
+          }
+          // Проверка фиксации на крыше (roofH)
+          if (playerState.roofH !== null) {
+            const rh = getRoofHeightAt(playerGroup.position);
+            if (rh === null) { playerState.roofH = null; }
+            else playerState.climbY = rh;
+          } else {
+            resolveCollisions(playerGroup.position, 0.9, playerState.climbY);
+            if (!playerState.leftHand && !playerState.rightHand) playerState.climbY = Math.max(0, playerState.climbY - 12 * dt);
+          }
+          const onBridge = Math.abs(playerGroup.position.z - ROAD_BRIDGE_Z) <= 8 || Math.abs(playerGroup.position.z - RAIL_BRIDGE_Z) <= 6 || Math.abs(playerGroup.position.z - RICH_BRIDGE_Z) <= 8;
+          const inRiver = !onBridge && Math.abs(playerGroup.position.x) < RIVER_WIDTH / 2 - 0.5;
+          const deepRiver = inRiver && Math.abs(playerGroup.position.x) < RIVER_WIDTH / 2 - 12;
+          playerState.isSwimming = inRiver;
+          if (deepRiver) {
+            playerState.hp = Math.max(0, playerState.hp - 22 * dt);
+            updateHudStats();
+            if (playerState.hp <= 0) {
+              triggerFall(100, 0, 0, 'Вы утонули на глубине реки Нова!');
+              return;
+            }
+          }
+          const baseY = inRiver ? -0.15 : getSurfaceY(playerGroup.position.x, playerGroup.position.z, 0.12);
+          playerGroup.position.y = baseY + playerState.climbY;
+          if (playerState.firstPerson) {
+            camera.position.set(playerGroup.position.x, playerGroup.position.y + 1.95, playerGroup.position.z);
+            camera.lookAt(camera.position.x + Math.sin(playerState.camYaw) * 14, camera.position.y - 0.08, camera.position.z + Math.cos(playerState.camYaw) * 14);
+          } else {
+            camera.position.set(
+              playerGroup.position.x - Math.sin(playerState.camYaw) * 11,
+              playerGroup.position.y + 5.2,
+              playerGroup.position.z - Math.cos(playerState.camYaw) * 11
+            );
+            camera.lookAt(playerGroup.position.x, playerGroup.position.y + 1.5, playerGroup.position.z);
+          }
+        }
+
+        const pos = playerState.inCar ? playerState.inCar.mesh.position : playerGroup.position;
+        updateJobArrow(pos);
+        let nearest = SETTLEMENTS[0], minD = 9999;
+        SETTLEMENTS.forEach(s => { const d = Math.hypot(pos.x - s.x, pos.z - s.z); if (d < minD) { minD = d; nearest = s; } });
+        document.getElementById('hud-location').textContent = `${nearest.name} — ${nearest.sub}`;
+
+        let pt = '';
+        const nearBiz = BUSINESSES.find(b => Math.hypot(pos.x - b.x, pos.z - b.z) < 9);
+        if (nearBiz) pt = nearBiz.owned ? `💼 ${nearBiz.name} (+${nearBiz.income} НВ/мин)` : `[E] Купить ${nearBiz.name} (${nearBiz.price} НВ)`;
+        else if (!playerState.inCar && findNearestTrainSection(pos)) pt = '[ЛКМ/ПКМ] Зацеп • [E] Салон (-50 НВ)';
+        else if (Math.hypot(pos.x - DEALER_SPOT.x, pos.z - DEALER_SPOT.z) < 10) pt = '[E] Автосалон';
+        else if (Math.hypot(pos.x - UNIVERSITY_SPOT.x, pos.z - UNIVERSITY_SPOT.z) < 10) pt = playerState.hasDiploma ? '🎓 Диплом получен' : `[E] Университет (${UNIVERSITY_SPOT.tuition} НВ)`;
+        else if (Math.hypot(pos.x - BUS_DEPOT_SPOT.x, pos.z - BUS_DEPOT_SPOT.z) < 10) pt = '[E] Автобусное депо';
+        else if (Math.hypot(pos.x - METRO_DEPOT_SPOT.x, pos.z - METRO_DEPOT_SPOT.z) < 10) pt = playerState.hasDiploma ? '[E] Депо метро' : '🎓 Депо метро (нужен диплом Университета)';
+        else if (SHOPS.some(s => Math.hypot(pos.x - s.x, pos.z - s.z) < 8)) pt = '[E] Магазин';
+        else if (REPAIR_SPOTS.some(r => Math.hypot(pos.x - r.x, pos.z - r.z) < 9)) pt = '[E] Автосервис';
+        else if (APARTMENTS.some(a => Math.hypot(pos.x - a.x, pos.z - a.z) < 8)) {
+          const a = APARTMENTS.find(x => Math.hypot(pos.x - x.x, pos.z - x.z) < 8);
+          pt = a.owned ? `[E] Войти: ${a.name}` : `[E] Купить ${a.name} (${a.price} НВ)`;
+        } else if (JOBS.some(j => Math.hypot(pos.x - j.x, pos.z - j.z) < 8)) {
+          const j = JOBS.find(x => Math.hypot(pos.x - x.x, pos.z - x.z) < 8);
+          pt = `[E] Работа: ${j.name} (+${j.reward} НВ)`;
+        }
+        if (promptEl.textContent !== pt) {
+          promptEl.textContent = pt;
+          promptEl.style.display = pt ? 'block' : 'none';
+        }
+      }
+
+      // =========================================================================
+      // 11. Запуск игры и главный цикл
+      // =========================================================================
+      function startGame() {
+        document.getElementById('start-screen').style.display = 'none';
+        document.getElementById('hud').style.display = 'block';
+        isStarted = true;
+        updateHudStats();
+      }
+      document.getElementById('btn-start').addEventListener('click', startGame);
+
+      let lastTime = performance.now();
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, ((now || performance.now()) - lastTime) / 1000);
+        lastTime = now || performance.now();
+        if (!playerState.paused) {
+          updateTrain(dt);
+          updateSapsan(dt);
+          updateSparks(dt);
+          updateBuses(dt);
+          updateMetro(dt);
+          updateNpcs(dt);
+          updateDayNight(dt);
+          if (isStarted) {
+            updatePlayerAndCar(dt);
+            if (conn && conn.open) {
+              conn.send({ x: playerGroup.position.x, y: playerGroup.position.y, z: playerGroup.position.z, yaw: playerGroup.rotation.y });
+            }
+            draw2DMap(minimapCanvas, false);
+            if (document.getElementById('fullmap-modal').style.display === 'flex') draw2DMap(fullmapCanvas, true);
+          } else {
+            const t = (now || performance.now()) * 0.00018;
+            camera.position.set(520 + Math.cos(t) * 68, 28, -210 + Math.sin(t) * 68);
+            camera.lookAt(520, 6, -240);
+          }
+        }
+        renderer.render(
+          playerState.inApartment
+            ? (playerState.inApartment.luxury ? luxuryInteriorScene : interiorScene)
+            : (playerState.inMetroStation ? metroTunnelScene : scene),
+          camera
+        );
+      }
+      animate(performance.now());
+    })();
+  </script>
+</body>
+</html>
